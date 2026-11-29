@@ -25,7 +25,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { brandLogoSvg } from "../src/lib/brand.ts";
+import { brandLogoSvg, BRAND_MARKABLE_INSET } from "../src/lib/brand.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -139,6 +139,9 @@ function buildIco(images) {
 
 const square = brandLogoSvg();
 const rounded = brandLogoSvg({ radius: 8 });
+// The maskable icon is the same tile with the mark pulled back, so it still
+// reads once Android has cropped it into a circle or a squircle.
+const maskable = brandLogoSvg({ markInset: BRAND_MARKABLE_INSET });
 
 console.log("Brand assets");
 
@@ -154,7 +157,7 @@ const page = await browser.newPage();
 await page.setContent("<!doctype html><meta charset='utf-8'><body></body>");
 
 const rendered = await page.evaluate(
-  async ({ square, rounded, pngSizes, icoSizes }) => {
+  async ({ square, rounded, maskable, pngs, icoSizes }) => {
     async function load(svg) {
       const image = new Image();
       image.src = `data:image/svg+xml;base64,${svg}`;
@@ -172,10 +175,13 @@ const rendered = await page.evaluate(
       return canvas;
     }
 
-    const squareImage = await load(square);
-    const pngs = pngSizes.map((size) => ({
+    const sources = {
+      square: await load(square),
+      maskable: await load(maskable),
+    };
+    const out = pngs.map(({ size, source }) => ({
       size,
-      dataUrl: paint(squareImage, size).toDataURL("image/png"),
+      dataUrl: paint(sources[source], size).toDataURL("image/png"),
     }));
 
     const roundedImage = await load(rounded);
@@ -185,12 +191,19 @@ const rendered = await page.evaluate(
       ico.push({ size, rgba: Array.from(ctx.getImageData(0, 0, size, size).data) });
     }
 
-    return { pngs, ico };
+    return { pngs: out, ico };
   },
   {
     square: Buffer.from(square).toString("base64"),
     rounded: Buffer.from(rounded).toString("base64"),
-    pngSizes: [192, 512, 512, 180],
+    maskable: Buffer.from(maskable).toString("base64"),
+    pngs: [
+      { size: 192, source: "square" },
+      { size: 512, source: "square" },
+      // The maskable icon is a different artwork, not a copy of icon-512.
+      { size: 512, source: "maskable" },
+      { size: 180, source: "square" },
+    ],
     icoSizes: [16, 32, 48],
   },
 );

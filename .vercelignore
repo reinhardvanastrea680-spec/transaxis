@@ -1,0 +1,9 @@
+# Local build output and dependencies. Vercel builds these itself.
+.next
+node_modules
+
+# Local scratch: my analysis scripts, the memory log, the local Vercel CLI.
+.workbuddy-ai
+
+# Raw demo recordings. The finished file that ships is public/demo/.
+demo-out

@@ -48,19 +48,37 @@ export const BRAND_TILE_CSS = `linear-gradient(135deg, ${BRAND_TILE_FROM} 0%, ${
 export const BRAND_MARK_INSET = 0.78;
 
 /**
+ * The inset for the maskable icon, which Android crops into whatever shape
+ * the launcher uses — a circle, a squircle, a rounded rectangle.
+ *
+ * The safe zone is the central 80% circle (radius 16 of the 40-unit box). The
+ * mark's widest point is the axis line's round cap, which reaches 17.25 units
+ * from the centre before scaling; at 0.78 that is 13.46 units, only 67% of
+ * the radius, and the arrow tip sits visibly close to the circle edge once
+ * masked. 0.66 pulls it back to 11.38 units, which clears every mask with
+ * room to spare while still reading as a bold symbol rather than a speck.
+ */
+export const BRAND_MARKABLE_INSET = 0.66;
+
+/**
  * The mark itself: the T-crossbar and stem, the axis line running through
  * them, the arrowhead on the right, and the node at the crossing.
  *
  * The geometry is unchanged from the original logo — only the paint is
  * different. The strokes are pure white at full opacity.
  */
-export const BRAND_MARK = `<g transform="translate(20 20) scale(${BRAND_MARK_INSET}) translate(-20 -20)">
+export function brandMark(inset: number = BRAND_MARK_INSET): string {
+  return `<g transform="translate(20 20) scale(${inset}) translate(-20 -20)">
     <line x1="4" y1="20" x2="36" y2="20" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" />
     <path d="M30 14 L36 20 L30 26" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none" />
     <line x1="20" y1="8" x2="20" y2="32" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
     <line x1="12" y1="8" x2="28" y2="8" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
     <circle cx="20" cy="20" r="2.5" fill="#FFFFFF" />
   </g>`;
+}
+
+/** The mark at the standard inset. */
+export const BRAND_MARK = brandMark();
 
 /**
  * The whole artwork as a standalone SVG document: the tile, then the mark.
@@ -70,8 +88,13 @@ export const BRAND_MARK = `<g transform="translate(20 20) scale(${BRAND_MARK_INS
  * shape that survives every mask); a non-zero radius gives the rounded tile
  * for surfaces that are not masked — the browser tab, the social card, the
  * navbar, which clips its own corners in CSS.
+ *
+ * `markInset` scales the mark about the centre of the tile. The maskable
+ * icon uses a smaller one so the symbol survives a circular launcher mask.
  */
-export function brandLogoSvg(opts: { radius?: number } = {}): string {
+export function brandLogoSvg(
+  opts: { radius?: number; markInset?: number } = {},
+): string {
   const radius = opts.radius ?? 0;
   const rx = radius > 0 ? ` rx="${radius}"` : "";
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40" fill="none" role="img" aria-label="Transaxis">
@@ -83,7 +106,7 @@ export function brandLogoSvg(opts: { radius?: number } = {}): string {
     </linearGradient>
   </defs>
   <rect width="40" height="40"${rx} fill="url(#txTile)" />
-  ${BRAND_MARK}
+  ${brandMark(opts.markInset)}
 </svg>
 `;
 }
