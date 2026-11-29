@@ -25,6 +25,16 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 
+/**
+ * The landing page carries a 7.9 MB demo video below the fold. Chrome opens
+ * a connection for it during the initial load and holds it, which starves the
+ * *next* document request: measured against the live site, /privacy took
+ * 8–20s to reach domcontentloaded with the media allowed and 1–2s with it
+ * blocked. The check below only reads metadata, so the media is never needed
+ * and must not be allowed to delay the check.
+ */
+await page.route("**/*.{mp4,webm,m4v,mov,ogg}", (route) => route.abort());
+
 const pageErrors = [];
 const cspViolations = [];
 page.on("pageerror", (e) => pageErrors.push(e.message));
@@ -33,7 +43,7 @@ page.on("console", (m) => {
 });
 
 for (const path of PAGES) {
-  await page.goto(BASE + path, { waitUntil: "domcontentloaded" });
+  await page.goto(BASE + path, { waitUntil: "domcontentloaded", timeout: 60_000 });
   await page.waitForTimeout(1200);
 
   const info = await page.evaluate(() => {

@@ -501,7 +501,14 @@ function DemoPlayer({ video }: { video: ReturnType<typeof resolveDemoVideo> }) {
         className="aspect-video w-full rounded-card border border-line bg-black"
         controls
         playsInline
-        preload="metadata"
+        /* The demo is 7.9 MB and sits below the fold behind a poster. With
+           preload="metadata" Chrome opened a connection for it during the
+           initial page load and held it, which delayed the *next* navigation:
+           measured, a click through to /privacy took 8-20s to reach
+           domcontentloaded with the media allowed and 1-2s with it blocked.
+           The poster is what the visitor sees either way, so nothing is
+           fetched until they actually press play. */
+        preload="none"
         poster={DEMO_POSTER}
       >
         <source src={video.src} />
