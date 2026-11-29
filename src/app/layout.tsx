@@ -13,6 +13,7 @@ import {
   SITE_TITLE,
   SITE_URL,
 } from "@/lib/seo";
+import { brandAsset } from "@/lib/brand";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -116,9 +117,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
-        <link rel="manifest" href="/manifest.json" />
+        {/* Both URLs carry the artwork fingerprint. The manifest is fetched
+            again on every app start, and iOS reads the apple-touch-icon when
+            the web app is added to the home screen — a URL that has not
+            changed would let either keep the icon it already cached. */}
+        <link rel="manifest" href={brandAsset("/manifest.json")} />
         {/* iOS ignores the manifest icons and uses this one for the home screen. */}
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+        <link rel="apple-touch-icon" href={brandAsset("/apple-touch-icon.png")} />
         <meta name="theme-color" content="#047857" />
       </head>
       <body className="flex min-h-full flex-col bg-canvas text-ink">

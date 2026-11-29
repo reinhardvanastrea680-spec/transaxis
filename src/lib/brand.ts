@@ -31,6 +31,33 @@ export const BRAND_TILE_VIA = "#047857";
 export const BRAND_TILE_TO = "#065F46";
 
 /**
+ * The fingerprint of the current artwork, as a short hash of the brand files.
+ *
+ * Every brand asset URL carries it: `/logo.svg?v=1a2b3c4d`. The artwork can
+ * change without the URL changing, and then every cache in the chain — the
+ * service worker (cache-first for static assets), Android's launcher icon
+ * cache, iOS's home screen cache, a social platform's OG image cache — keeps
+ * serving the old bytes, because none of them re-check a URL they already
+ * know. Making the URL change is what actually gets the new artwork onto a
+ * device that already has the old one.
+ *
+ * It is rewritten by `npm run brand` (see `scripts/brand-fingerprint.mjs`).
+ * Never edit it by hand.
+ */
+export const BRAND_ASSET_V = "131dd85b";
+
+/**
+ * A brand asset URL, carrying the fingerprint.
+ *
+ * Use it for anything under `/logo.svg`, `/icon-*.png`,
+ * `/apple-touch-icon.png`, `/icon.svg`, `/favicon.ico` or `/og.png` that a
+ * browser, a launcher or a crawler might have cached.
+ */
+export function brandAsset(path: string): string {
+  return `${path}?v=${BRAND_ASSET_V}`;
+}
+
+/**
  * The tile as CSS, matching the SVG's own 135° gradient exactly so a
  * component can paint the tile behind the image and get a seamless first
  * frame instead of a flash of a different green.

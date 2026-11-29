@@ -26,6 +26,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { brandLogoSvg, BRAND_MARKABLE_INSET } from "../src/lib/brand.ts";
+import { writeBrandVersion } from "./brand-fingerprint.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -224,5 +225,10 @@ write(
   "src/app/favicon.ico",
   buildIco(rendered.ico.map((image) => ({ size: image.size, rgba: Uint8Array.from(image.rgba) }))),
 );
+
+// The fingerprint of the artwork goes into public/manifest.json and into
+// BRAND_ASSET_V, so every URL that points at the brand changes with it.
+const version = writeBrandVersion();
+console.log(`  brand fingerprint               ${version}`);
 
 console.log("\nDone. The website, the home screen, the tab and the link preview now share one artwork.");

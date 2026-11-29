@@ -1,8 +1,15 @@
-// v5: the brand assets changed (white mark on an emerald tile), and this
+// v6: the brand assets changed (white mark on an emerald tile), and this
 // worker caches static assets cache-first — without a new cache name the old
 // logo and icons would keep serving from a returning visitor's disk.
-const CACHE = "transaxis-v5";
-const PRECACHE = ["/", "/login", "/manifest.json"];
+//
+// From here on the brand assets are safe without a bump: every one of them
+// is requested with ?v=<fingerprint>, so a new fingerprint is a new URL, and
+// a new URL is a cache miss that goes to the network. This bump only clears
+// the copies cached under the old, unversioned URLs.
+const CACHE = "transaxis-v6";
+// The manifest is requested with the fingerprint too, so caching the plain
+// /manifest.json would only keep a copy nothing ever asks for.
+const PRECACHE = ["/", "/login"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).catch(() => {}));

@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { BRAND_TILE_CSS } from "@/lib/brand";
+import { BRAND_TILE_CSS, brandAsset } from "@/lib/brand";
 
 // Drivers get one destination. Everything else in the nav is office work.
 const OFFICE_ROLES = ["owner", "admin", "warehouse", "dispatcher", "staff"];
@@ -101,7 +101,7 @@ export default function Navbar() {
             className="flex size-8 items-center justify-center overflow-hidden rounded-control"
             style={{ backgroundImage: BRAND_TILE_CSS }}
           >
-            <img src="/logo.svg" alt="" width={32} height={32} className="size-8" />
+            <img src={brandAsset("/logo.svg")} alt="" width={32} height={32} className="size-8" />
           </span>
           <span>Transaxis</span>
         </Link>

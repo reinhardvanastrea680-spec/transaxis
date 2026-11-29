@@ -14,6 +14,7 @@
  * generated from these constants rather than written out by hand.
  */
 import { PRICE_TABLE, SELLABLE_PLANS, PLAN_META } from "@/lib/plans";
+import { brandAsset } from "@/lib/brand";
 
 /**
  * The production origin. Canonicals are absolute and always point here, even
@@ -34,7 +35,10 @@ export const SITE_DESCRIPTION =
   "Warehouse and logistics software for Nigerian businesses. Track stock across warehouses, dispatch deliveries with photo proof, and keep staff accountable.";
 
 export const OG_IMAGE = {
-  url: "/og.png",
+  // The fingerprint makes the URL change when the card is redrawn. WhatsApp,
+  // LinkedIn and X cache a preview image by URL, and an unchanged URL means
+  // a new share of the link keeps showing the old card.
+  url: brandAsset("/og.png"),
   width: 1200,
   height: 630,
   alt: "Transaxis — logistics operations, accounted for",
@@ -108,7 +112,7 @@ export function organizationSchema() {
     url: SITE_URL,
     logo: {
       "@type": "ImageObject",
-      url: absoluteUrl("/icon-512.png"),
+      url: absoluteUrl(brandAsset("/icon-512.png")),
       width: 512,
       height: 512,
     },

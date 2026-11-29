@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import { chromium } from "playwright";
 import { brandLogoSvg } from "../src/lib/brand.ts";
+import { writeBrandVersion } from "./brand-fingerprint.mjs";
 
 const W = 1200;
 const H = 630;
@@ -118,3 +119,9 @@ await browser.close();
 
 const { size } = fs.statSync("public/og.png");
 console.log(`public/og.png written — ${W}x${H}, ${(size / 1024).toFixed(0)} KB`);
+
+// The social card is part of the artwork, so it is part of the fingerprint.
+// Social platforms cache an OG image by URL, so the URL has to change with
+// it or a new share keeps showing the old card.
+const version = writeBrandVersion();
+console.log(`brand fingerprint — ${version}`);

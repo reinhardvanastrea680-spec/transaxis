@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BRAND_TILE_CSS } from "@/lib/brand";
+import { BRAND_TILE_CSS, brandAsset } from "@/lib/brand";
 
 /**
  * The brand mark, alive.
@@ -50,7 +50,7 @@ export default function AnimatedBrand() {
           style={{ backgroundImage: BRAND_TILE_CSS }}
         >
           <img
-            src="/logo.svg"
+            src={brandAsset("/logo.svg")}
             alt=""
             width={56}
             height={56}
