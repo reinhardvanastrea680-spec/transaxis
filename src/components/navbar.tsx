@@ -13,6 +13,26 @@ import { BRAND_TILE_CSS, brandAsset } from "@/lib/brand";
 // Drivers get one destination. Everything else in the nav is office work.
 const OFFICE_ROLES = ["owner", "admin", "warehouse", "dispatcher", "staff"];
 
+/**
+ * The public pages, for a visitor who is not signed in.
+ *
+ * Without these, an anonymous visitor on /pricing or a comparison article has
+ * no way to reach the other public pages except the back button — which means
+ * those pages are effectively orphaned from each other. Internal links between
+ * indexable pages are how a crawler discovers that they exist and how it
+ * understands which is which, so the public pages have to be linked from a
+ * shared navigation rather than only from the homepage footer.
+ *
+ * The landing page has its own full navigation and footer, so it does not
+ * need this list.
+ */
+const PUBLIC_NAV = [
+  { href: "/pricing", label: "Pricing" },
+  { href: "/inventory-software-nigeria", label: "Inventory" },
+  { href: "/fmcg-distribution-software", label: "FMCG" },
+  { href: "/dispatch-software-nigeria", label: "Dispatch" },
+];
+
 const NAV = [
   { href: "/dashboard", label: "Dashboard", roles: OFFICE_ROLES },
   { href: "/inventory", label: "Inventory", roles: OFFICE_ROLES },
@@ -81,6 +101,15 @@ export default function Navbar() {
     (item) => !item.roles || (role && item.roles.includes(role)),
   );
 
+  /**
+   * Signed in, the visitor gets the app. Signed out, they get the public
+   * pages — but only off the landing page, which already has its own
+   * navigation and a full footer.
+   */
+  const signedIn = Boolean(email);
+  const navItems = signedIn ? items : PUBLIC_NAV;
+  const showNav = !isAuthPage && (signedIn ? items.length > 0 : !isLanding);
+
   return (
     <header
       className={`sticky top-0 z-40 border-b border-line bg-surface/95 backdrop-blur ${
@@ -106,12 +135,12 @@ export default function Navbar() {
           <span>Transaxis</span>
         </Link>
 
-        {!isAuthPage && email && items.length > 0 && (
+        {showNav && (
           <nav
             className="hidden items-center gap-1 md:flex"
             aria-label="Main navigation"
           >
-            {items.map((item) => {
+            {navItems.map((item) => {
               const active = pathname === item.href;
               return (
                 <Link
@@ -177,7 +206,7 @@ export default function Navbar() {
           aria-label="Mobile navigation"
         >
           <div className="mx-auto flex max-w-[1200px] flex-col px-5 sm:px-8">
-            {items.map((item) => (
+            {navItems.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}

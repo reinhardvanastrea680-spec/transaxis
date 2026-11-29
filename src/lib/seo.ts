@@ -13,8 +13,14 @@
  * Getting one right does nothing for the other two, which is why all three are
  * generated from these constants rather than written out by hand.
  */
-import { PRICE_TABLE, SELLABLE_PLANS, PLAN_META } from "@/lib/plans";
+import { PRICE_TABLE, SELLABLE_PLANS, PLAN_META, type BillingCycle } from "@/lib/plans";
 import { brandAsset } from "@/lib/brand";
+import {
+  COMPANY_LOCATION,
+  CONTACT_EMAIL,
+  CONTACT_PHONES,
+  FOUNDING_DATE,
+} from "@/lib/company";
 
 /**
  * The production origin. Canonicals are absolute and always point here, even
@@ -25,7 +31,9 @@ import { brandAsset } from "@/lib/brand";
 export const SITE_URL = "https://transaxis.com.ng";
 export const SITE_NAME = "Transaxis";
 export const SITE_LOCALE = "en_NG";
-export const CONTACT_EMAIL = "transaxis6.ng@gmail.com";
+
+/** Re-exported so a page can import every company fact from one place. */
+export { CONTACT_EMAIL, CONTACT_PHONES, FOUNDING_DATE, COMPANY_LOCATION };
 
 /** ~53 characters — short enough that Google will not rewrite it. */
 export const SITE_TITLE = "Transaxis — Inventory & Dispatch Software for Nigeria";
@@ -85,8 +93,13 @@ export const PUBLIC_PAGES: Array<{
   changeFrequency: "daily" | "weekly" | "monthly" | "yearly";
 }> = [
   { path: "/", priority: 1, changeFrequency: "weekly" },
+  { path: "/pricing", priority: 0.9, changeFrequency: "monthly" },
   { path: "/inventory-software-nigeria", priority: 0.9, changeFrequency: "monthly" },
   { path: "/fmcg-distribution-software", priority: 0.9, changeFrequency: "monthly" },
+  { path: "/dispatch-software-nigeria", priority: 0.9, changeFrequency: "monthly" },
+  { path: "/best-inventory-software-nigeria-2026", priority: 0.8, changeFrequency: "monthly" },
+  { path: "/best-fmcg-distribution-software", priority: 0.8, changeFrequency: "monthly" },
+  { path: "/best-dispatch-software-nigerian-logistics", priority: 0.8, changeFrequency: "monthly" },
   { path: "/login", priority: 0.6, changeFrequency: "monthly" },
   { path: "/privacy", priority: 0.3, changeFrequency: "yearly" },
   { path: "/terms", priority: 0.3, changeFrequency: "yearly" },
@@ -119,6 +132,12 @@ export function organizationSchema() {
     image: absoluteUrl(OG_IMAGE.url),
     description: SITE_DESCRIPTION,
     email: CONTACT_EMAIL,
+    /**
+     * The founding date. Google reads this for the "About" panel on a
+     * knowledge card, and it is the one company fact a competitor listing
+     * cannot copy — so it is stated in prose on the pages too, not only here.
+     */
+    foundingDate: FOUNDING_DATE,
     address: {
       "@type": "PostalAddress",
       addressLocality: "Abuja",
@@ -133,9 +152,19 @@ export function organizationSchema() {
         "@type": "ContactPoint",
         contactType: "customer support",
         email: CONTACT_EMAIL,
+        // `telephone` must be the digits a dialler accepts — no spaces, no
+        // punctuation. A spaced number is not a valid URI and Google drops it.
+        telephone: CONTACT_PHONES[0].tel,
         areaServed: "NG",
         availableLanguage: ["en"],
       },
+      ...CONTACT_PHONES.map((phone) => ({
+        "@type": "ContactPoint",
+        contactType: "sales",
+        telephone: phone.tel,
+        areaServed: "NG",
+        availableLanguage: ["en"],
+      })),
     ],
   };
 }
@@ -204,6 +233,66 @@ export function landingPageSchema() {
 }
 
 /**
+ * The pricing page's own structured data.
+ *
+ * A `Product` with one `Offer` per plan *and* per billing cycle, so the
+ * monthly, quarterly and yearly prices are all in the markup rather than only
+ * the monthly one. Prices are read from the same table checkout charges from,
+ * so a price change can never leave stale numbers in the markup Google reads.
+ *
+ * The URL on each offer points at `/pricing`, not at `/billing` — `/billing` is
+ * behind auth and disallowed in robots.txt, and structured data should not
+ * point at a URL crawlers cannot fetch.
+ */
+export function pricingPageSchema() {
+  const cycles: Array<{
+    id: BillingCycle;
+    name: string;
+    months: number;
+  }> = [
+    { id: "monthly", name: "Monthly", months: 1 },
+    { id: "quarterly", name: "Quarterly", months: 3 },
+    { id: "annual", name: "Yearly", months: 12 },
+  ];
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    "@id": `${SITE_URL}/pricing#product`,
+    name: "Transaxis — Inventory & Dispatch Software",
+    description: SITE_DESCRIPTION,
+    brand: { "@type": "Brand", name: SITE_NAME },
+    category: "Inventory management software",
+    url: absoluteUrl("/pricing"),
+    publisher: { "@id": `${SITE_URL}/#organization` },
+    inLanguage: "en-NG",
+    offers: SELLABLE_PLANS.flatMap((plan) =>
+      cycles.map((cycle) => {
+        const kobo = PRICE_TABLE[plan][cycle.id];
+        return {
+          "@type": "Offer",
+          name: `${PLAN_META[plan].label} — ${cycle.name}`,
+          price: (kobo / 100).toFixed(0),
+          priceCurrency: "NGN",
+          category: "subscription",
+          url: absoluteUrl("/pricing"),
+          priceSpecification: {
+            "@type": "UnitPriceSpecification",
+            price: (kobo / 100).toFixed(0),
+            priceCurrency: "NGN",
+            referenceQuantity: {
+              "@type": "QuantitativeValue",
+              value: cycle.months,
+              unitCode: "MON",
+            },
+          },
+        };
+      }),
+    ),
+  };
+}
+
+/**
  * The demo video. Google's live test on the homepage already reports "Video
  * detected"; this is what makes it eligible for a video rich result rather than
  * just something the crawler noticed.
@@ -265,6 +354,37 @@ export function breadcrumbSchema(trail: Array<{ name: string; path?: string }>) 
       position: index + 1,
       name: crumb.name,
       ...(crumb.path ? { item: absoluteUrl(crumb.path) } : {}),
+    })),
+  };
+}
+
+/**
+ * A numbered list of products.
+ *
+ * `ItemList` is what makes a ranked comparison page eligible for the ordered
+ * list treatment. The `position` is 1-based and must match the order the
+ * products actually appear on the page — a list whose markup order differs
+ * from its visual order is a mismatch, and a mismatch here is worse than no
+ * markup at all.
+ *
+ * Note what is deliberately absent: `aggregateRating`. These are other
+ * companies' products, and publishing a star rating for a competitor would be
+ * inventing a claim we cannot support.
+ */
+export function itemListSchema(
+  items: Array<{ name: string; url: string }>,
+  name: string,
+) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name,
+    numberOfItems: items.length,
+    itemListElement: items.map((item, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: item.name,
+      url: item.url,
     })),
   };
 }

@@ -16,6 +16,12 @@ import {
   pageMetadata,
   videoObjectSchema,
 } from "@/lib/seo";
+import {
+  CONTACT_PHONES,
+  FOUNDING_MONTH,
+  WHATSAPP_DEFAULT_MESSAGE,
+  whatsappLink,
+} from "@/lib/company";
 
 export const metadata: Metadata = pageMetadata({
   title: SITE_TITLE,
@@ -353,7 +359,27 @@ export default function LandingPage() {
               </p>
               <ul className="mt-4 space-y-1.5 text-sm text-ink-muted">
                 <li>Email: <a className="text-brand hover:underline" href="mailto:transaxis6.ng@gmail.com">transaxis6.ng@gmail.com</a></li>
-                <li>Phone: +234 800 000 0000</li>
+                {CONTACT_PHONES.map((phone) => (
+                  <li key={phone.tel}>
+                    Phone: <a className="text-brand hover:underline" href={`tel:${phone.tel}`}>{phone.display}</a>
+                  </li>
+                ))}
+                <li>
+                  WhatsApp:{" "}
+                  {CONTACT_PHONES.map((phone, index) => (
+                    <span key={phone.tel}>
+                      {index > 0 && <span className="text-ink-faint">, </span>}
+                      <a
+                        className="text-brand hover:underline"
+                        href={whatsappLink(phone, WHATSAPP_DEFAULT_MESSAGE)}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {phone.display}
+                      </a>
+                    </span>
+                  ))}
+                </li>
                 <li>Hours: Mon–Fri, 8am–6pm WAT</li>
               </ul>
             </div>
@@ -439,8 +465,32 @@ export default function LandingPage() {
             <ul className="mt-3 space-y-1.5 text-sm text-ink-muted">
               <li>Support: <a className="text-brand hover:underline" href="mailto:transaxis6.ng@gmail.com">transaxis6.ng@gmail.com</a></li>
               <li>Sales: <a className="text-brand hover:underline" href="mailto:transaxis6.ng@gmail.com?subject=Transaxis%20sales%20enquiry">transaxis6.ng@gmail.com</a></li>
-              <li>Phone: +234 (0) 000 000 0000</li>
+              {CONTACT_PHONES.map((phone) => (
+                <li key={phone.tel}>
+                  Phone:{" "}
+                  <a className="text-brand hover:underline" href={`tel:${phone.tel}`}>
+                    {phone.display}
+                  </a>
+                </li>
+              ))}
+              <li>
+                WhatsApp:{" "}
+                {CONTACT_PHONES.map((phone, index) => (
+                  <span key={phone.tel}>
+                    {index > 0 && <span className="text-ink-faint">, </span>}
+                    <a
+                      className="text-brand hover:underline"
+                      href={whatsappLink(phone, WHATSAPP_DEFAULT_MESSAGE)}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {phone.display}
+                    </a>
+                  </span>
+                ))}
+              </li>
               <li>Location: Abuja, Nigeria</li>
+              <li>Founded: {FOUNDING_MONTH}</li>
             </ul>
           </div>
           <div>
@@ -465,11 +515,23 @@ export default function LandingPage() {
           </div>
           <p>© 2026 Transaxis. Built for logistics teams.</p>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
+            <Link href="/pricing" className="transition-colors hover:text-ink">
+              Pricing
+            </Link>
             <Link href="/inventory-software-nigeria" className="transition-colors hover:text-ink">
               Inventory software
             </Link>
             <Link href="/fmcg-distribution-software" className="transition-colors hover:text-ink">
               FMCG distribution
+            </Link>
+            <Link href="/dispatch-software-nigeria" className="transition-colors hover:text-ink">
+              Dispatch
+            </Link>
+            <Link
+              href="/best-inventory-software-nigeria-2026"
+              className="transition-colors hover:text-ink"
+            >
+              Comparisons
             </Link>
             <Link href="/privacy" className="transition-colors hover:text-ink">
               Privacy

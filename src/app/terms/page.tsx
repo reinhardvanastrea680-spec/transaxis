@@ -1,6 +1,12 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo";
+import {
+  CONTACT_PHONES,
+  FOUNDING_MONTH,
+  WHATSAPP_DEFAULT_MESSAGE,
+  whatsappLink,
+} from "@/lib/company";
 
 export const metadata: Metadata = pageMetadata({
   title: "Terms of Service",
@@ -41,8 +47,9 @@ export default function TermsPage() {
           <p className="mt-2">
             Transaxis provides a cloud-based warehouse inventory and logistics
             operating system, including inventory tracking, dispatch management,
-            staff accountability, and reporting. We may update, improve, or
-            discontinue features at any time.
+            staff accountability, and reporting. The service was founded in{" "}
+            {FOUNDING_MONTH} and is operated from Abuja, Nigeria. We may update,
+            improve, or discontinue features at any time.
           </p>
         </section>
 
@@ -144,6 +151,32 @@ export default function TermsPage() {
             >
               transaxis6.ng@gmail.com
             </a>
+            , or call us on{" "}
+            {CONTACT_PHONES.map((phone, index) => (
+              <span key={phone.tel}>
+                {index > 0 && " or "}
+                <a
+                  href={`tel:${phone.tel}`}
+                  className="font-medium text-brand hover:text-brand-hover"
+                >
+                  {phone.display}
+                </a>
+              </span>
+            ))}
+            . On WhatsApp, message us on{" "}
+            {CONTACT_PHONES.map((phone, index) => (
+              <span key={phone.tel}>
+                {index > 0 && " or "}
+                <a
+                  href={whatsappLink(phone, WHATSAPP_DEFAULT_MESSAGE)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-medium text-brand hover:text-brand-hover"
+                >
+                  {phone.display}
+                </a>
+              </span>
+            ))}
             .
           </p>
         </section>

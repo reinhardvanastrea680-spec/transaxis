@@ -5,6 +5,7 @@ import { Reveal, RevealGroup, RevealItem } from "@/components/ui/reveal";
 import { JsonLd } from "@/components/json-ld";
 import { FaqSection } from "@/components/marketing/faq-section";
 import { CtaBand } from "@/components/marketing/cta-band";
+import { PricingLink } from "@/components/marketing/pricing-link";
 import {
   SITE_DESCRIPTION,
   breadcrumbSchema,
@@ -260,6 +261,7 @@ export default function InventorySoftwareNigeriaPage() {
             label: "Inventory and dispatch software for FMCG distributors",
           }}
         />
+        <PricingLink />
       </main>
     </>
   );

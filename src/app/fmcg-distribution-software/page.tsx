@@ -5,6 +5,7 @@ import { Reveal, RevealGroup, RevealItem } from "@/components/ui/reveal";
 import { JsonLd } from "@/components/json-ld";
 import { FaqSection } from "@/components/marketing/faq-section";
 import { CtaBand } from "@/components/marketing/cta-band";
+import { PricingLink } from "@/components/marketing/pricing-link";
 import { breadcrumbSchema, faqPageSchema, pageMetadata } from "@/lib/seo";
 
 const TITLE = "Inventory & Dispatch Software for FMCG Distributors";
@@ -249,6 +250,7 @@ export default function FmcgDistributionSoftwarePage() {
             label: "Inventory software for Nigerian warehouses",
           }}
         />
+        <PricingLink />
       </main>
     </>
   );
