@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { BRAND_TILE_CSS } from "@/lib/brand";
 
 // Drivers get one destination. Everything else in the nav is office work.
 const OFFICE_ROLES = ["owner", "admin", "warehouse", "dispatcher", "staff"];
@@ -92,8 +93,15 @@ export default function Navbar() {
           className="flex items-center gap-2.5 font-medium tracking-[-0.01em] text-ink"
           aria-label="Transaxis home"
         >
-          <span className="flex size-8 items-center justify-center rounded-control bg-brand text-white overflow-hidden">
-            <img src="/logo.svg" alt="" width={24} height={24} className="size-6" />
+          {/* The tile is painted by the logo itself, so the mark is the same
+              artwork here as it is on the home screen and in the tab. The
+              gradient behind the image is the same one the SVG uses — it is
+              only there so the tile is never empty while the image loads. */}
+          <span
+            className="flex size-8 items-center justify-center overflow-hidden rounded-control"
+            style={{ backgroundImage: BRAND_TILE_CSS }}
+          >
+            <img src="/logo.svg" alt="" width={32} height={32} className="size-8" />
           </span>
           <span>Transaxis</span>
         </Link>

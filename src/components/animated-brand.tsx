@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { BRAND_TILE_CSS } from "@/lib/brand";
 
 /**
  * The brand mark, alive.
@@ -44,13 +45,16 @@ export default function AnimatedBrand() {
           className="pointer-events-none absolute inset-0 rounded-2xl bg-brand/30 blur-md"
           style={{ animation: "brand-breathe 3.4s ease-in-out infinite" }}
         />
-        <span className="relative flex size-14 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-brand to-accent text-white shadow-xl shadow-brand/25 ring-1 ring-white/20">
+        <span
+          className="relative flex size-14 items-center justify-center overflow-hidden rounded-2xl shadow-xl shadow-brand/25 ring-1 ring-white/20"
+          style={{ backgroundImage: BRAND_TILE_CSS }}
+        >
           <img
             src="/logo.svg"
             alt=""
-            width={36}
-            height={36}
-            className="size-9 drop-shadow-sm"
+            width={56}
+            height={56}
+            className="size-14"
           />
           {/* Sheen sweep across the tile. */}
           <span

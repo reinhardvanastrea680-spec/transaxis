@@ -1,4 +1,7 @@
-const CACHE = "transaxis-v4";
+// v5: the brand assets changed (white mark on an emerald tile), and this
+// worker caches static assets cache-first — without a new cache name the old
+// logo and icons would keep serving from a returning visitor's disk.
+const CACHE = "transaxis-v5";
 const PRECACHE = ["/", "/login", "/manifest.json"];
 
 self.addEventListener("install", (event) => {

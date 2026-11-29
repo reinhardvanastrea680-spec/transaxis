@@ -6,6 +6,7 @@
  */
 import fs from "node:fs";
 import { chromium } from "playwright";
+import { brandLogoSvg } from "../src/lib/brand.ts";
 
 const W = 1200;
 const H = 630;
@@ -41,11 +42,12 @@ const html = `<!doctype html>
   .wrap { position: absolute; inset: 0; padding: 64px 72px; display: flex; flex-direction: column; }
   .brand { display: flex; align-items: center; gap: 14px; }
   .mark {
-    width: 52px; height: 52px; border-radius: 13px;
-    background: linear-gradient(135deg, #22d3ee 0%, #34d399 100%);
+    width: 52px; height: 52px;
     display: flex; align-items: center; justify-content: center;
     box-shadow: 0 8px 28px rgba(52,211,153,0.28);
   }
+  /* The card shows the same artwork as the site: emerald tile, white mark. */
+  .mark svg { width: 52px; height: 52px; display: block; }
   .brand-name { font-size: 27px; font-weight: 600; letter-spacing: -0.01em; }
   .mid { margin-top: auto; }
   .eyebrow {
@@ -82,13 +84,7 @@ const html = `<!doctype html>
   <div class="wrap">
     <div class="brand">
       <div class="mark">
-        <svg width="30" height="30" viewBox="0 0 40 40" fill="none">
-          <line x1="4" y1="20" x2="36" y2="20" stroke="#0A0A0A" stroke-width="2.5" stroke-linecap="round" opacity="0.9"/>
-          <path d="M30 14 L36 20 L30 26" stroke="#0A0A0A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.9"/>
-          <line x1="20" y1="8" x2="20" y2="32" stroke="#0A0A0A" stroke-width="3" stroke-linecap="round" opacity="0.9"/>
-          <line x1="12" y1="8" x2="28" y2="8" stroke="#0A0A0A" stroke-width="3" stroke-linecap="round" opacity="0.9"/>
-          <circle cx="20" cy="20" r="2.5" fill="#0A0A0A"/>
-        </svg>
+        ${brandLogoSvg({ radius: 8 })}
       </div>
       <span class="brand-name">Transaxis</span>
     </div>
