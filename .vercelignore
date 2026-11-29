@@ -7,3 +7,9 @@ node_modules
 
 # Raw demo recordings. The finished file that ships is public/demo/.
 demo-out
+
+# Never upload local secrets. .env.local holds the Supabase service-role key
+# and the Paystack secret; the production values live in Vercel's own env.
+.env
+.env.*
+!.env.local.example
