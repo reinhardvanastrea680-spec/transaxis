@@ -5,6 +5,7 @@ import Navbar from "@/components/navbar";
 import { ThemeProvider } from "@/components/theme-provider";
 import { ServiceWorkerRegistrar } from "@/components/sw-registrar";
 import { CookieConsent } from "@/components/cookie-consent";
+import { FaqChatWidget } from "@/components/faq-chat-widget";
 import {
   OG_IMAGE,
   SITE_DESCRIPTION,
@@ -132,6 +133,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Navbar />
           <main className="min-w-0 flex-1 overflow-x-hidden">{children}</main>
           <CookieConsent />
+          <FaqChatWidget />
         </ThemeProvider>
       </body>
     </html>

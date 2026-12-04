@@ -4,6 +4,7 @@ import { Check, ChevronRight } from "lucide-react";
 import { Reveal } from "@/components/ui/reveal";
 import { JsonLd } from "@/components/json-ld";
 import { FaqSection } from "@/components/marketing/faq-section";
+import { PRICING_FAQ as FAQ } from "@/lib/chatbot";
 import { CtaBand } from "@/components/marketing/cta-band";
 import {
   DispatchCeilingNote,
@@ -18,8 +19,6 @@ import {
   pricingPageSchema,
 } from "@/lib/seo";
 import {
-  FREE_DISPATCHES_PER_MONTH,
-  STANDARD_DISPATCHES_PER_MONTH,
   formatNaira,
   priceFor,
 } from "@/lib/plans";
@@ -40,47 +39,6 @@ export const metadata: Metadata = pageMetadata({
   description: DESCRIPTION,
   path: "/pricing",
 });
-
-/**
- * The FAQ is one array, rendered by the component and passed to the schema.
- * The answer a visitor reads and the answer Google indexes are therefore the
- * same object — a hand-written copy of the same questions beside the markup is
- * how the two quietly diverge.
- */
-const FAQ = [
-  {
-    q: "How much does Transaxis cost?",
-    a: "Standard is ₦35,000 a month, Pro is ₦60,000 and Max is ₦85,000. Quarterly billing saves 10% and yearly billing saves 20%. Every price is in naira, so there is no exchange rate to absorb and no dollar billing surprise at the next renewal.",
-  },
-  {
-    q: "Do I need a credit card to start?",
-    a: "No. Every new organisation starts on a 14-day demo of the Standard plan, and no card is required to sign up or to use the trial. When the trial ends, the organisation drops to the free plan rather than being locked out, and nothing is deleted.",
-  },
-  {
-    q: "What is included in the free plan?",
-    a: `Three team members, ${FREE_DISPATCHES_PER_MONTH} products, one warehouse, ${FREE_DISPATCHES_PER_MONTH} dispatches a month and 30 days of history. It is a smaller product, not a disabled one — it stays usable and your data stays yours.`,
-  },
-  {
-    q: "What exactly counts as a dispatch?",
-    a: `One dispatch is one run: a load assigned to a vehicle and a driver, from pickup through to confirmed delivery. On the Standard plan that is ${STANDARD_DISPATCHES_PER_MONTH} a month, counted per calendar month. Pro and Max have no dispatch ceiling.`,
-  },
-  {
-    q: "Can I change plan later, and what happens to my data?",
-    a: "You can move between plans at any time from the billing page. Changing plan never deletes anything — a downgrade only lowers the ceilings on what you can add, and your stock, dispatches and history stay exactly as they are.",
-  },
-  {
-    q: "How do I pay, and is it secure?",
-    a: "Payments go through Paystack, which handles the card details so we never see them. You can pay by card, and the receipt is issued by Paystack automatically. Prices are shown in Nigerian naira and there are no hidden add-on fees.",
-  },
-  {
-    q: "Do you charge per user or per transaction?",
-    a: "No. A plan sets a ceiling on team size, catalogue size, warehouses and dispatches, and activity within those limits is not billed. That means the people who load vans in the morning do not cost you anything extra to invite.",
-  },
-  {
-    q: "Can I get a refund?",
-    a: "Refunds are handled case by case, as set out in our terms of service. If you are evaluating the product properly — running real dispatches through it — and it is not working for you, talk to us before you cancel.",
-  },
-];
 
 export default function PricingPage() {
   const standardMonthly = formatNaira(priceFor("standard", "monthly"));
