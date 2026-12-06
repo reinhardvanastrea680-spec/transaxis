@@ -1,0 +1,359 @@
+"use client";
+
+import { Fragment, useMemo, useState, type ReactNode } from "react";
+import {
+  Building2,
+  CalendarDays,
+  ChevronDown,
+  CreditCard,
+  Download,
+  MapPin,
+  Search,
+  ShieldCheck,
+  TrendingUp,
+  Users,
+  Warehouse,
+} from "lucide-react";
+import { PLAN_META, formatNaira, planLabel, type PlanId } from "@/lib/plans";
+import type {
+  PlatformDashboardData,
+  PlatformOrganization,
+} from "@/lib/platform-admin-data";
+
+type Tab = "overview" | "organizations" | "users" | "warehouses";
+
+const TABS: Array<{ id: Tab; label: string }> = [
+  { id: "overview", label: "Overview" },
+  { id: "organizations", label: "Organisations" },
+  { id: "users", label: "People" },
+  { id: "warehouses", label: "Warehouses" },
+];
+const PLAN_ORDER: PlanId[] = ["free", "trial", "standard", "pro", "max"];
+
+function formatDate(value: string | null, withTime = false): string {
+  if (!value) return "Not recorded";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Not recorded";
+  return new Intl.DateTimeFormat("en-NG", {
+    dateStyle: "medium",
+    ...(withTime ? { timeStyle: "short" } : {}),
+    timeZone: "Africa/Lagos",
+  }).format(date);
+}
+
+function csvCell(value: unknown): string {
+  let text = String(value ?? "");
+  if (/^[=+\-@]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+function PlanBadge({ org }: { org: PlatformOrganization }) {
+  const className = org.status === "active"
+    ? "bg-brand-soft text-brand-ink"
+    : org.status === "expired"
+      ? "bg-danger-soft text-danger"
+      : "bg-sunken text-ink-muted";
+  return (
+    <div>
+      <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${className}`}>
+        {planLabel(org.currentPlan)}
+      </span>
+      {org.status === "expired" && (
+        <p className="mt-1 text-xs text-danger">{planLabel(org.storedPlan)} expired</p>
+      )}
+    </div>
+  );
+}
+
+function MetricCard({ label, value, detail, icon }: {
+  label: string;
+  value: string;
+  detail: string;
+  icon: ReactNode;
+}) {
+  return (
+    <div className="rounded-card border border-line bg-surface p-5">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-ink-muted">{label}</p>
+        <span className="text-brand" aria-hidden="true">{icon}</span>
+      </div>
+      <p className="mt-4 text-3xl font-semibold tracking-[-0.03em] text-ink">{value}</p>
+      <p className="mt-1 text-xs leading-5 text-ink-muted">{detail}</p>
+    </div>
+  );
+}
+
+export function PlatformAdminDashboard({ data, adminEmail }: {
+  data: PlatformDashboardData;
+  adminEmail: string;
+}) {
+  const [tab, setTab] = useState<Tab>("overview");
+  const [query, setQuery] = useState("");
+  const [planFilter, setPlanFilter] = useState<"all" | PlanId>("all");
+  const [expandedOrg, setExpandedOrg] = useState<string | null>(null);
+  const needle = query.trim().toLocaleLowerCase("en-NG");
+
+  const organizations = useMemo(() => data.organizations.filter((org) => {
+    if (planFilter !== "all" && org.currentPlan !== planFilter) return false;
+    if (!needle) return true;
+    const searchable = [
+      org.name,
+      ...org.owners.flatMap((owner) => [owner.name, owner.email]),
+      ...org.warehouses.flatMap((warehouse) => [warehouse.name, warehouse.location ?? ""]),
+    ].join(" ").toLocaleLowerCase("en-NG");
+    return searchable.includes(needle);
+  }), [data.organizations, needle, planFilter]);
+
+  const users = useMemo(() => data.users.filter((user) => {
+    if (!needle) return true;
+    return [user.name, user.email, user.orgName, user.role]
+      .join(" ").toLocaleLowerCase("en-NG").includes(needle);
+  }), [data.users, needle]);
+
+  const warehouses = useMemo(() => data.warehouses.filter((warehouse) => {
+    if (!needle) return true;
+    return [warehouse.orgName, warehouse.name, warehouse.location ?? ""]
+      .join(" ").toLocaleLowerCase("en-NG").includes(needle);
+  }), [data.warehouses, needle]);
+
+  function selectTab(next: Tab) {
+    setTab(next);
+    setQuery("");
+    setExpandedOrg(null);
+  }
+
+  function exportCsv() {
+    if (tab === "overview") return;
+    let rows: unknown[][];
+    let headers: string[];
+    if (tab === "organizations") {
+      headers = ["Organisation", "Owner emails", "Current plan", "Status", "First member joined", "Plan started", "First paid", "Last payment", "Expires", "Team size", "Warehouses", "Locations"];
+      rows = organizations.map((org) => [
+        org.name,
+        org.owners.map((owner) => owner.email).join("; "),
+        planLabel(org.currentPlan), org.status, org.joinedAt, org.planStartedAt,
+        org.firstPaidAt, org.lastPaymentAt, org.expiresAt, org.teamSize,
+        org.warehouses.map((warehouse) => warehouse.name).join("; "),
+        org.warehouses.map((warehouse) => warehouse.location ?? "Not provided").join("; "),
+      ]);
+    } else if (tab === "users") {
+      headers = ["Name", "Email", "Organisation", "Role", "Joined", "Last sign-in", "Email confirmed"];
+      rows = users.map((user) => [user.name, user.email, user.orgName, user.role, user.joinedAt, user.lastSignInAt, user.emailConfirmed ? "Yes" : "No"]);
+    } else {
+      headers = ["Organisation", "Warehouse", "Location", "Added"];
+      rows = warehouses.map((warehouse) => [warehouse.orgName, warehouse.name, warehouse.location ?? "Not provided", warehouse.createdAt]);
+    }
+    const csv = [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `transaxis-${tab}-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const resultCount = tab === "organizations" ? organizations.length : tab === "users" ? users.length : warehouses.length;
+
+  return (
+    <div className="mx-auto max-w-[1400px] px-5 py-8 sm:px-8 lg:py-10">
+      <header className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <div className="flex items-center gap-2 text-sm font-medium text-brand">
+            <ShieldCheck size={17} aria-hidden="true" />
+            Founder access · Read-only
+          </div>
+          <h1 className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">Platform administration</h1>
+          <p className="mt-2 max-w-[700px] text-sm leading-6 text-ink-muted">
+            Monitor organisations, accounts, subscriptions, and warehouse coverage across Transaxis.
+          </p>
+        </div>
+        <div className="text-sm text-ink-muted lg:text-right">
+          <p className="font-medium text-ink">{adminEmail}</p>
+          <p className="mt-1">Updated {formatDate(data.generatedAt, true)}</p>
+        </div>
+      </header>
+
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-b border-line">
+        <nav className="flex gap-1 overflow-x-auto" aria-label="Platform admin sections">
+          {TABS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => selectTab(item.id)}
+              aria-current={tab === item.id ? "page" : undefined}
+              className={`border-b-2 px-4 py-3 text-sm font-medium whitespace-nowrap ${tab === item.id ? "border-brand text-ink" : "border-transparent text-ink-muted hover:text-ink"}`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+        {tab !== "overview" && (
+          <button type="button" onClick={exportCsv} className="mb-2 inline-flex h-9 items-center gap-2 rounded-control border border-line px-3 text-sm font-medium text-ink hover:bg-sunken">
+            <Download size={15} aria-hidden="true" /> Export CSV
+          </button>
+        )}
+      </div>
+
+      {tab === "overview" && (
+        <>
+          <section className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Business metrics">
+            <MetricCard label="Organisations" value={String(data.metrics.organizations)} detail={`${data.metrics.newOrganizations30d} with a first member joined in the last 30 days`} icon={<Building2 size={19} />} />
+            <MetricCard label="Registered accounts" value={String(data.metrics.users)} detail={`${data.metrics.newUsers30d} new accounts in the last 30 days`} icon={<Users size={19} />} />
+            <MetricCard label="Active paid plans" value={String(data.metrics.paidOrganizations)} detail={`${data.metrics.trials} active demos · ${data.planCounts.free} on Free`} icon={<CreditCard size={19} />} />
+            <MetricCard label="Estimated MRR" value={formatNaira(data.metrics.estimatedMrrKobo)} detail="Normalised from current plans, not collected revenue" icon={<TrendingUp size={19} />} />
+          </section>
+
+          <section className="mt-6 rounded-card border border-line bg-surface p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-ink">Current plan distribution</h2>
+                <p className="mt-1 text-xs text-ink-muted">Effective plans after trial and subscription expiry.</p>
+              </div>
+              <span className="text-sm text-ink-muted">{data.metrics.warehouses} warehouses</span>
+            </div>
+            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-5">
+              {PLAN_ORDER.map((plan) => (
+                <div key={plan} className="rounded-control bg-sunken p-3">
+                  <p className="text-xs text-ink-muted">{PLAN_META[plan].label}</p>
+                  <p className="mt-1 text-2xl font-semibold text-ink">{data.planCounts[plan]}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <div className="mt-6 grid gap-6 xl:grid-cols-2">
+            <section className="rounded-card border border-line bg-surface">
+              <div className="flex items-center justify-between border-b border-line px-5 py-4">
+                <h2 className="font-semibold text-ink">Recent organisations</h2>
+                <button type="button" onClick={() => selectTab("organizations")} className="text-sm font-medium text-brand">View all</button>
+              </div>
+              <div className="divide-y divide-line">
+                {data.organizations.slice(0, 6).map((org) => (
+                  <div key={org.id} className="flex items-center justify-between gap-4 px-5 py-4">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-ink">{org.name}</p>
+                      <p className="mt-1 text-xs text-ink-muted">First member joined {formatDate(org.joinedAt)}</p>
+                    </div>
+                    <PlanBadge org={org} />
+                  </div>
+                ))}
+              </div>
+            </section>
+            <section className="rounded-card border border-line bg-surface">
+              <div className="flex items-center justify-between border-b border-line px-5 py-4">
+                <h2 className="font-semibold text-ink">Recent accounts</h2>
+                <button type="button" onClick={() => selectTab("users")} className="text-sm font-medium text-brand">View all</button>
+              </div>
+              <div className="divide-y divide-line">
+                {data.users.slice(0, 6).map((user) => (
+                  <div key={user.id} className="flex items-center justify-between gap-4 px-5 py-4">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-ink">{user.name}</p>
+                      <p className="mt-1 truncate text-xs text-ink-muted">{user.email}</p>
+                    </div>
+                    <p className="shrink-0 text-xs text-ink-muted">{formatDate(user.joinedAt)}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+        </>
+      )}
+
+      {tab !== "overview" && (
+        <section className="mt-6 rounded-card border border-line bg-surface">
+          <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center">
+            <label className="relative flex-1">
+              <span className="sr-only">Search this section</span>
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint" size={16} aria-hidden="true" />
+              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search names, emails, organisations, or locations" className="h-10 w-full rounded-control border border-line bg-canvas pl-9 pr-3 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-brand" />
+            </label>
+            {tab === "organizations" && (
+              <select aria-label="Filter by plan" value={planFilter} onChange={(event) => setPlanFilter(event.target.value as "all" | PlanId)} className="h-10 rounded-control border border-line bg-canvas px-3 text-sm text-ink">
+                <option value="all">All plans</option>
+                {PLAN_ORDER.map((plan) => <option key={plan} value={plan}>{PLAN_META[plan].label}</option>)}
+              </select>
+            )}
+            <p className="text-sm text-ink-muted">{resultCount} record{resultCount === 1 ? "" : "s"}</p>
+          </div>
+
+          {tab === "organizations" && (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[1080px] text-left text-sm">
+                <thead className="bg-sunken text-xs text-ink-muted"><tr><th className="px-4 py-3 font-medium">Organisation</th><th className="px-4 py-3 font-medium">Owner/contact</th><th className="px-4 py-3 font-medium">Current plan</th><th className="px-4 py-3 font-medium">First member joined</th><th className="px-4 py-3 font-medium">Plan started</th><th className="px-4 py-3 font-medium">Expires</th><th className="px-4 py-3 font-medium">Team</th><th className="w-10"><span className="sr-only">Details</span></th></tr></thead>
+                <tbody className="divide-y divide-line">
+                  {organizations.map((org) => (
+                    <Fragment key={org.id}>
+                      <tr className="cursor-pointer hover:bg-sunken/50" onClick={() => setExpandedOrg(expandedOrg === org.id ? null : org.id)}>
+                        <td className="px-4 py-4 font-medium text-ink">{org.name}</td>
+                        <td className="px-4 py-4 text-ink-muted">{org.owners.length ? org.owners.map((owner) => <div key={owner.id}><p className="text-ink">{owner.name}</p><p className="mt-0.5 text-xs">{owner.email}</p></div>) : "No owner recorded"}</td>
+                        <td className="px-4 py-4"><PlanBadge org={org} /></td>
+                        <td className="px-4 py-4 text-ink-muted">{formatDate(org.joinedAt)}</td>
+                        <td className="px-4 py-4 text-ink-muted">{formatDate(org.planStartedAt)}</td>
+                        <td className="px-4 py-4 text-ink-muted">{org.expiresAt ? formatDate(org.expiresAt) : "Not applicable"}</td>
+                        <td className="px-4 py-4 text-ink-muted">{org.teamSize}</td>
+                        <td className="px-4 py-4">
+                          <button
+                            type="button"
+                            aria-label={`${expandedOrg === org.id ? "Hide" : "Show"} details for ${org.name}`}
+                            aria-expanded={expandedOrg === org.id}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setExpandedOrg(expandedOrg === org.id ? null : org.id);
+                            }}
+                            className="flex size-8 items-center justify-center rounded-control text-ink-muted hover:bg-sunken hover:text-ink"
+                          >
+                            <ChevronDown size={16} className={`transition-transform ${expandedOrg === org.id ? "rotate-180" : ""}`} aria-hidden="true" />
+                          </button>
+                        </td>
+                      </tr>
+                      {expandedOrg === org.id && (
+                        <tr key={`${org.id}-details`} className="bg-sunken/40">
+                          <td colSpan={8} className="px-5 py-5">
+                            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                              <div><p className="text-xs text-ink-muted">First paid subscription</p><p className="mt-1 font-medium text-ink">{formatDate(org.firstPaidAt, true)}</p></div>
+                              <div><p className="text-xs text-ink-muted">Most recent payment</p><p className="mt-1 font-medium text-ink">{formatDate(org.lastPaymentAt, true)}</p></div>
+                              <div><p className="text-xs text-ink-muted">Billing cycle</p><p className="mt-1 font-medium capitalize text-ink">{org.billingCycle ?? "Not recorded"}</p></div>
+                              <div><p className="text-xs text-ink-muted">Demo expiry</p><p className="mt-1 font-medium text-ink">{formatDate(org.trialEndsAt)}</p></div>
+                            </div>
+                            <div className="mt-5">
+                              <p className="flex items-center gap-2 text-sm font-medium text-ink"><Warehouse size={15} aria-hidden="true" /> Warehouse locations</p>
+                              {org.warehouses.length ? <div className="mt-3 grid gap-3 md:grid-cols-2">{org.warehouses.map((warehouse) => <div key={warehouse.id} className="rounded-control border border-line bg-surface p-3"><p className="font-medium text-ink">{warehouse.name}</p><p className="mt-1 flex items-center gap-1.5 text-xs text-ink-muted"><MapPin size={13} aria-hidden="true" />{warehouse.location || "Location not provided"}</p></div>)}</div> : <p className="mt-2 text-sm text-ink-muted">No warehouses recorded.</p>}
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  ))}
+                </tbody>
+              </table>
+              {organizations.length === 0 && <p className="p-8 text-center text-sm text-ink-muted">No organisations match this view.</p>}
+            </div>
+          )}
+
+          {tab === "users" && (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[900px] text-left text-sm">
+                <thead className="bg-sunken text-xs text-ink-muted"><tr><th className="px-4 py-3 font-medium">User</th><th className="px-4 py-3 font-medium">Organisation</th><th className="px-4 py-3 font-medium">Role</th><th className="px-4 py-3 font-medium">Joined</th><th className="px-4 py-3 font-medium">Last sign-in</th><th className="px-4 py-3 font-medium">Email</th></tr></thead>
+                <tbody className="divide-y divide-line">{users.map((user) => <tr key={user.id}><td className="px-4 py-4"><p className="font-medium text-ink">{user.name}</p><p className="mt-0.5 text-xs text-ink-muted">{user.email}</p></td><td className="px-4 py-4 text-ink-muted">{user.orgName}</td><td className="px-4 py-4 capitalize text-ink-muted">{user.role}</td><td className="px-4 py-4 text-ink-muted">{formatDate(user.joinedAt)}</td><td className="px-4 py-4 text-ink-muted">{formatDate(user.lastSignInAt, true)}</td><td className="px-4 py-4"><span className={user.emailConfirmed ? "text-brand" : "text-warn"}>{user.emailConfirmed ? "Confirmed" : "Unconfirmed"}</span></td></tr>)}</tbody>
+              </table>
+              {users.length === 0 && <p className="p-8 text-center text-sm text-ink-muted">No accounts match this search.</p>}
+            </div>
+          )}
+
+          {tab === "warehouses" && (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[720px] text-left text-sm">
+                <thead className="bg-sunken text-xs text-ink-muted"><tr><th className="px-4 py-3 font-medium">Organisation</th><th className="px-4 py-3 font-medium">Warehouse</th><th className="px-4 py-3 font-medium">Location</th><th className="px-4 py-3 font-medium">Added</th></tr></thead>
+                <tbody className="divide-y divide-line">{warehouses.map((warehouse) => <tr key={warehouse.id}><td className="px-4 py-4 font-medium text-ink">{warehouse.orgName}</td><td className="px-4 py-4 text-ink-muted">{warehouse.name}</td><td className="px-4 py-4 text-ink-muted"><span className="inline-flex items-center gap-1.5"><MapPin size={14} aria-hidden="true" />{warehouse.location || "Not provided"}</span></td><td className="px-4 py-4 text-ink-muted">{formatDate(warehouse.createdAt)}</td></tr>)}</tbody>
+              </table>
+              {warehouses.length === 0 && <p className="p-8 text-center text-sm text-ink-muted">No warehouses match this search.</p>}
+            </div>
+          )}
+        </section>
+      )}
+
+      <p className="mt-5 flex items-center gap-2 text-xs leading-5 text-ink-faint"><CalendarDays size={14} aria-hidden="true" /> Dates use Africa/Lagos time. Missing historical payment dates stay marked “Not recorded”.</p>
+    </div>
+  );
+}
