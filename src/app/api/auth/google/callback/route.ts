@@ -3,9 +3,11 @@ export const runtime = "edge";
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getSiteUrl } from "@/lib/supabase/site-url";
+import { safeAuthRedirect } from "@/lib/auth-redirect";
 import {
   GOOGLE_TOKEN_ENDPOINT,
   NONCE_COOKIE,
+  OAUTH_NEXT_COOKIE,
   STATE_COOKIE,
   buildTokenExchangeBody,
   googleOAuthConfig,
@@ -23,11 +25,15 @@ import {
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const base = getSiteUrl() ?? origin;
+  const next = safeAuthRedirect(request.cookies.get(OAUTH_NEXT_COOKIE)?.value);
 
   const fail = (reason: string) => {
-    const response = NextResponse.redirect(`${base}/login?error=${reason}`);
+    const response = NextResponse.redirect(
+      `${base}/login?error=${reason}&next=${encodeURIComponent(next)}`,
+    );
     response.cookies.delete(STATE_COOKIE);
     response.cookies.delete(NONCE_COOKIE);
+    response.cookies.delete(OAUTH_NEXT_COOKIE);
     return response;
   };
 
@@ -72,8 +78,9 @@ export async function GET(request: NextRequest) {
 
   if (error) return fail("google_signin");
 
-  const response = NextResponse.redirect(`${base}/dashboard`);
+  const response = NextResponse.redirect(`${base}${next}`);
   response.cookies.delete(STATE_COOKIE);
   response.cookies.delete(NONCE_COOKIE);
+  response.cookies.delete(OAUTH_NEXT_COOKIE);
   return response;
 }

@@ -33,6 +33,8 @@ export type GoogleOAuthConfig = { clientId: string; clientSecret: string };
 /** Cookie names for the CSRF state and the replay nonce. */
 export const STATE_COOKIE = "g_oauth_state";
 export const NONCE_COOKIE = "g_oauth_nonce";
+/** Sanitised same-origin destination to restore after the Google round-trip. */
+export const OAUTH_NEXT_COOKIE = "g_oauth_next";
 
 /** Long enough for a slow sign-in, short enough to be useless if leaked. */
 export const OAUTH_COOKIE_MAX_AGE = 600;

@@ -1,12 +1,13 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Boxes, Globe } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { googleErrorMessage } from "@/lib/google-oauth";
 import { passwordProblem, isPasswordValid } from "@/lib/password";
+import { safeAuthRedirect } from "@/lib/auth-redirect";
 import { signUpWithPassword } from "./actions";
 import { PasswordRules } from "@/components/password-rules";
 import { Button } from "@/components/ui/button";
@@ -21,22 +22,16 @@ function LoginPageInner() {
 
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const destination = safeAuthRedirect(searchParams.get("next"));
+  const [mode, setMode] = useState<"signin" | "signup">(
+    searchParams.get("mode") === "signup" ? "signup" : "signin",
+  );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    const m = searchParams.get("mode");
-    if (m === "signup") setMode("signup");
-    else if (m === "signin") setMode("signin");
-
-    // A failed OAuth round-trip comes back as a code. Say what happened
-    // instead of leaving the page looking like nothing was tried.
-    const message = googleErrorMessage(searchParams.get("error"));
-    if (message) setError(message);
-  }, [searchParams]);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() =>
+    googleErrorMessage(searchParams.get("error")),
+  );
   const [notice, setNotice] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -70,7 +65,7 @@ function LoginPageInner() {
       } else {
         // Confirmation is disabled on this project, so the action already
         // established a session.
-        router.push("/dashboard");
+        router.push(destination);
       }
       setLoading(false);
       return;
@@ -82,7 +77,7 @@ function LoginPageInner() {
       password,
     });
     if (error) setError(error.message);
-    else router.push("/dashboard");
+    else router.push(destination);
     setLoading(false);
   }
 
@@ -205,7 +200,7 @@ function LoginPageInner() {
                   // transaxis.com.ng instead of the Supabase project URL.
                   // It falls back to Supabase's hosted flow if the Google
                   // client credentials are not configured.
-                  window.location.assign("/api/auth/google/start");
+                  window.location.assign(new URL(`/api/auth/google/start?next=${encodeURIComponent(destination)}`, window.location.origin).toString());
                 }}
                 disabled={loading}
               >

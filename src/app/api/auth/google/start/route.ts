@@ -3,8 +3,10 @@ export const runtime = "edge";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getOAuthCallbackUrl, getSiteUrl } from "@/lib/supabase/site-url";
+import { safeAuthRedirect } from "@/lib/auth-redirect";
 import {
   NONCE_COOKIE,
+  OAUTH_NEXT_COOKIE,
   OAUTH_COOKIE_MAX_AGE,
   STATE_COOKIE,
   buildGoogleAuthUrl,
@@ -22,8 +24,9 @@ import {
  *                ahead of the Google console change cannot break sign-in.
  */
 export async function GET(request: Request) {
-  const { origin } = new URL(request.url);
+  const { origin, searchParams } = new URL(request.url);
   const base = getSiteUrl() ?? origin;
+  const next = safeAuthRedirect(searchParams.get("next"));
   const config = googleOAuthConfig(process.env);
 
   if (!config) {
@@ -31,7 +34,7 @@ export async function GET(request: Request) {
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: getOAuthCallbackUrl(origin),
+        redirectTo: getOAuthCallbackUrl(origin, next),
         scopes: "email profile",
         skipBrowserRedirect: true,
       },
@@ -66,6 +69,7 @@ export async function GET(request: Request) {
   };
   response.cookies.set(STATE_COOKIE, state, options);
   response.cookies.set(NONCE_COOKIE, nonce, options);
+  response.cookies.set(OAUTH_NEXT_COOKIE, next, options);
 
   return response;
 }

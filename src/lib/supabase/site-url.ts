@@ -11,6 +11,8 @@
  *   3. window.location.origin — last-resort client-side fallback
  */
 
+import { safeAuthRedirect } from "../auth-redirect.ts";
+
 export const OAUTH_CALLBACK_PATH = "/auth/callback";
 
 /** Strip any trailing slash so we can safely concatenate paths. */
@@ -41,9 +43,15 @@ export function getSiteUrl(): string | null {
  * @param fallbackOrigin Optional origin to use when no env var is configured
  *                       (typically `window.location.origin`).
  */
-export function getOAuthCallbackUrl(fallbackOrigin?: string): string {
+export function getOAuthCallbackUrl(
+  fallbackOrigin?: string,
+  next?: string | null,
+): string {
   const base = getSiteUrl() ?? (fallbackOrigin ? normalize(fallbackOrigin) : "");
-  return `${base}${OAUTH_CALLBACK_PATH}`;
+  const callback = `${base}${OAUTH_CALLBACK_PATH}`;
+  return next
+    ? `${callback}?next=${encodeURIComponent(safeAuthRedirect(next))}`
+    : callback;
 }
 
 /**
