@@ -1,11 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import Navbar from "@/components/navbar";
 import { ThemeProvider } from "@/components/theme-provider";
 import { ServiceWorkerRegistrar } from "@/components/sw-registrar";
-import { CookieConsent } from "@/components/cookie-consent";
-import { FaqChatWidget } from "@/components/faq-chat-widget";
+import { AppShell } from "@/components/app-shell";
 import {
   OG_IMAGE,
   SITE_DESCRIPTION,
@@ -130,10 +128,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col bg-canvas text-ink">
         <ThemeProvider>
           <ServiceWorkerRegistrar />
-          <Navbar />
-          <main className="min-w-0 flex-1 overflow-x-hidden">{children}</main>
-          <CookieConsent />
-          <FaqChatWidget />
+          <AppShell>{children}</AppShell>
         </ThemeProvider>
       </body>
     </html>

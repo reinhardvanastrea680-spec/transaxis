@@ -15,7 +15,7 @@
     "test:plans": "node scripts/plans.test.ts",
     "test:consent": "node scripts/consent.test.ts",
     "test:chatbot": "node scripts/chatbot.test.ts",
-    "test:platform-admin": "node scripts/platform-admin.test.ts",
+    "test:platform-admin": "node scripts/platform-admin.test.ts && node scripts/platform-admin-shell.test.ts",
     "test:demo": "node scripts/demo-video.test.ts",
     "test": "npm run test:stock && npm run test:dispatch && npm run test:password && npm run test:scan && npm run test:barcode && npm run test:plans && npm run test:consent && npm run test:chatbot && npm run test:platform-admin && npm run test:demo && npm run test:google && npm run test:auth-redirect && npm run test:verify",
     "demo:auth": "node scripts/demo/auth.mjs",

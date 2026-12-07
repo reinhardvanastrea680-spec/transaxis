@@ -2,6 +2,7 @@
 
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import {
+  AlertCircle,
   Building2,
   CalendarDays,
   ChevronDown,
@@ -10,6 +11,7 @@ import {
   MapPin,
   Search,
   ShieldCheck,
+  Trash2,
   TrendingUp,
   Users,
   Warehouse,
@@ -19,6 +21,7 @@ import type {
   PlatformDashboardData,
   PlatformOrganization,
 } from "@/lib/platform-admin-data";
+import { deletePlatformAccount, suspendPlatformAccount } from "./actions";
 
 type Tab = "overview" | "organizations" | "users" | "warehouses";
 
@@ -83,6 +86,52 @@ function MetricCard({ label, value, detail, icon }: {
   );
 }
 
+function ConfirmDialog({
+  isOpen,
+  title,
+  message,
+  onConfirm,
+  onCancel,
+  loading = false,
+  variant = "danger",
+}: {
+  isOpen: boolean;
+  title: string;
+  message: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+  loading?: boolean;
+  variant?: "danger" | "warning";
+}) {
+  if (!isOpen) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onCancel}>
+      <div className="w-full max-w-md rounded-card bg-surface p-6 shadow-xl" onClick={(event) => event.stopPropagation()}>
+        <div className="flex items-center gap-2 text-lg font-semibold text-ink">
+          {variant === "danger"
+            ? <AlertCircle size={22} className="text-danger" aria-hidden="true" />
+            : <AlertCircle size={22} className="text-warn" aria-hidden="true" />}
+          {title}
+        </div>
+        <p className="mt-4 text-sm leading-6 text-ink-muted">{message}</p>
+        <div className="mt-6 flex justify-end gap-3">
+          <button type="button" onClick={onCancel} className="rounded-control border border-line px-4 py-2 text-sm font-medium text-ink hover:bg-sunken">
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={loading}
+            className={`rounded-control px-4 py-2 text-sm font-medium text-white disabled:opacity-50 ${variant === "danger" ? "bg-danger hover:opacity-90" : "bg-warn hover:opacity-90"}`}
+          >
+            {loading ? "Working…" : "Confirm"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function PlatformAdminDashboard({ data, adminEmail }: {
   data: PlatformDashboardData;
   adminEmail: string;
@@ -91,6 +140,9 @@ export function PlatformAdminDashboard({ data, adminEmail }: {
   const [query, setQuery] = useState("");
   const [planFilter, setPlanFilter] = useState<"all" | PlanId>("all");
   const [expandedOrg, setExpandedOrg] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string; email: string; isOwner: boolean } | null>(null);
+  const [suspendTarget, setSuspendTarget] = useState<{ id: string; name: string } | null>(null);
+  const [working, setWorking] = useState(false);
   const needle = query.trim().toLocaleLowerCase("en-NG");
 
   const organizations = useMemo(() => data.organizations.filter((org) => {
@@ -152,26 +204,64 @@ export function PlatformAdminDashboard({ data, adminEmail }: {
     URL.revokeObjectURL(url);
   }
 
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    setWorking(true);
+    try {
+      const result = await deletePlatformAccount(deleteTarget.id);
+      if (!result.success) {
+        window.alert(`Could not delete the account: ${result.error}`);
+        return;
+      }
+      window.location.reload();
+    } catch {
+      window.alert("Could not delete the account. Please try again.");
+    } finally {
+      setWorking(false);
+      setDeleteTarget(null);
+    }
+  }
+
+  async function confirmSuspend() {
+    if (!suspendTarget) return;
+    setWorking(true);
+    try {
+      const result = await suspendPlatformAccount(suspendTarget.id, true);
+      if (result.error) {
+        window.alert(`Could not suspend the account: ${result.error}`);
+        return;
+      }
+      window.location.reload();
+    } catch {
+      window.alert("Could not suspend the account. Please try again.");
+    } finally {
+      setWorking(false);
+      setSuspendTarget(null);
+    }
+  }
+
   const resultCount = tab === "organizations" ? organizations.length : tab === "users" ? users.length : warehouses.length;
 
   return (
-    <div className="mx-auto max-w-[1400px] px-5 py-8 sm:px-8 lg:py-10">
-      <header className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-        <div>
-          <div className="flex items-center gap-2 text-sm font-medium text-brand">
-            <ShieldCheck size={17} aria-hidden="true" />
-            Founder access · Read-only
+    <div className="min-h-screen bg-canvas text-ink">
+      <header className="border-b border-line bg-surface sticky top-0 z-40">
+        <div className="mx-auto max-w-[1400px] px-5 py-4 sm:px-8 lg:py-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex items-center gap-2 text-sm font-medium text-brand">
+              <ShieldCheck size={17} aria-hidden="true" />
+              Platform administration
+            </div>
+            <h1 className="mt-2 text-2xl font-semibold tracking-[-0.02em] text-ink sm:text-3xl">Transaxis platform admin</h1>
+            <p className="mt-1 text-sm text-ink-muted">Manage organisations, accounts, and platform-wide data.</p>
           </div>
-          <h1 className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">Platform administration</h1>
-          <p className="mt-2 max-w-[700px] text-sm leading-6 text-ink-muted">
-            Monitor organisations, accounts, subscriptions, and warehouse coverage across Transaxis.
-          </p>
-        </div>
-        <div className="text-sm text-ink-muted lg:text-right">
-          <p className="font-medium text-ink">{adminEmail}</p>
-          <p className="mt-1">Updated {formatDate(data.generatedAt, true)}</p>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+            <span className="text-xs text-ink-muted">Signed in as</span>
+            <span className="font-medium text-ink">{adminEmail}</span>
+          </div>
         </div>
       </header>
+
+      <main className="mx-auto max-w-[1400px] px-5 py-8 sm:px-8 lg:py-10">
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-b border-line">
         <nav className="flex gap-1 overflow-x-auto" aria-label="Platform admin sections">
@@ -334,8 +424,8 @@ export function PlatformAdminDashboard({ data, adminEmail }: {
           {tab === "users" && (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[900px] text-left text-sm">
-                <thead className="bg-sunken text-xs text-ink-muted"><tr><th className="px-4 py-3 font-medium">User</th><th className="px-4 py-3 font-medium">Organisation</th><th className="px-4 py-3 font-medium">Role</th><th className="px-4 py-3 font-medium">Joined</th><th className="px-4 py-3 font-medium">Last sign-in</th><th className="px-4 py-3 font-medium">Email</th></tr></thead>
-                <tbody className="divide-y divide-line">{users.map((user) => <tr key={user.id}><td className="px-4 py-4"><p className="font-medium text-ink">{user.name}</p><p className="mt-0.5 text-xs text-ink-muted">{user.email}</p></td><td className="px-4 py-4 text-ink-muted">{user.orgName}</td><td className="px-4 py-4 capitalize text-ink-muted">{user.role}</td><td className="px-4 py-4 text-ink-muted">{formatDate(user.joinedAt)}</td><td className="px-4 py-4 text-ink-muted">{formatDate(user.lastSignInAt, true)}</td><td className="px-4 py-4"><span className={user.emailConfirmed ? "text-brand" : "text-warn"}>{user.emailConfirmed ? "Confirmed" : "Unconfirmed"}</span></td></tr>)}</tbody>
+                <thead className="bg-sunken text-xs text-ink-muted"><tr><th className="px-4 py-3 font-medium">User</th><th className="px-4 py-3 font-medium">Organisation</th><th className="px-4 py-3 font-medium">Role</th><th className="px-4 py-3 font-medium">Joined</th><th className="px-4 py-3 font-medium">Last sign-in</th><th className="px-4 py-3 font-medium">Email</th><th className="w-24"><span className="sr-only">Actions</span></th></tr></thead>
+                <tbody className="divide-y divide-line">{users.map((user) => <tr key={user.id}><td className="px-4 py-4"><p className="font-medium text-ink">{user.name}</p><p className="mt-0.5 text-xs text-ink-muted">{user.email}</p></td><td className="px-4 py-4 text-ink-muted">{user.orgName}</td><td className="px-4 py-4 capitalize text-ink-muted">{user.role}</td><td className="px-4 py-4 text-ink-muted">{formatDate(user.joinedAt)}</td><td className="px-4 py-4 text-ink-muted">{formatDate(user.lastSignInAt, true)}</td><td className="px-4 py-4"><span className={user.emailConfirmed ? "text-brand" : "text-warn"}>{user.emailConfirmed ? "Confirmed" : "Unconfirmed"}</span></td><td className="px-4 py-4"><div className="flex items-center justify-end gap-1"><button type="button" onClick={() => setSuspendTarget({ id: user.id, name: user.name })} title={`Suspend ${user.name}`} aria-label={`Suspend ${user.name}`} className="flex size-8 items-center justify-center rounded-control text-ink-muted hover:bg-sunken hover:text-warn"><AlertCircle size={16} aria-hidden="true" /></button><button type="button" onClick={() => setDeleteTarget({ id: user.id, name: user.name, email: user.email, isOwner: user.role === "owner" })} title={`Delete ${user.name}`} aria-label={`Delete ${user.name}`} className="flex size-8 items-center justify-center rounded-control text-ink-muted hover:bg-sunken hover:text-danger"><Trash2 size={16} aria-hidden="true" /></button></div></td></tr>)}</tbody>
               </table>
               {users.length === 0 && <p className="p-8 text-center text-sm text-ink-muted">No accounts match this search.</p>}
             </div>
@@ -354,6 +444,30 @@ export function PlatformAdminDashboard({ data, adminEmail }: {
       )}
 
       <p className="mt-5 flex items-center gap-2 text-xs leading-5 text-ink-faint"><CalendarDays size={14} aria-hidden="true" /> Dates use Africa/Lagos time. Missing historical payment dates stay marked “Not recorded”.</p>
+      </main>
+
+      <ConfirmDialog
+        isOpen={deleteTarget !== null}
+        title="Delete this account?"
+        message={deleteTarget
+          ? `Permanently delete ${deleteTarget.name} (${deleteTarget.email}).${deleteTarget.isOwner ? " They own an organisation, so their organisation and its records will be removed too if they are the only owner." : ""} This cannot be undone.`
+          : ""}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+        loading={working}
+      />
+
+      <ConfirmDialog
+        isOpen={suspendTarget !== null}
+        title="Suspend this account?"
+        message={suspendTarget
+          ? `${suspendTarget.name} will be marked as suspended and will not be able to sign in until an administrator lifts the suspension.`
+          : ""}
+        onConfirm={confirmSuspend}
+        onCancel={() => setSuspendTarget(null)}
+        loading={working}
+        variant="warning"
+      />
     </div>
   );
 }
