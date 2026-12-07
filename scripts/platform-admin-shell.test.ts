@@ -74,6 +74,39 @@ test("the platform admin no longer claims to be read-only", () => {
   assert.doesNotMatch(client, /Founder access/);
 });
 
+test("mutating platform actions authenticate the caller before using the service key", () => {
+  const actions = readFileSync("src/app/platform-admin/actions.ts", "utf8");
+
+  // The guard must exist and be used by every mutating action.
+  assert.match(actions, /async function requirePlatformAdmin\(\)/);
+  assert.match(actions, /supabase\.auth\.getUser\(\)/);
+  assert.match(actions, /isPlatformAdmin\(/);
+  assert.match(actions, /PLATFORM_ADMIN_EMAILS/);
+  assert.match(actions, /PLATFORM_ADMIN_USER_IDS/);
+
+  // The service-role client may only be obtained through the guard.
+  const deleteAction = actions.slice(
+    actions.indexOf("export async function deletePlatformAccount"),
+    actions.indexOf("export async function suspendPlatformAccount"),
+  );
+  const suspendAction = actions.slice(actions.indexOf("export async function suspendPlatformAccount"));
+  for (const source of [deleteAction, suspendAction]) {
+    assert.match(source, /await requirePlatformAdmin\(\)/);
+    assert.match(source, /if \(!auth\.ok\) return/);
+    assert.doesNotMatch(source, /getServiceClient\(\)(?!\s*;?\s*$)/);
+  }
+
+  // The service client itself must never be created before the allowlist check.
+  const guard = actions.slice(
+    actions.indexOf("async function requirePlatformAdmin()"),
+    actions.indexOf("export type DeleteResult"),
+  );
+  assert.ok(
+    guard.indexOf("auth.getUser()") < guard.indexOf("getServiceClient()"),
+    "the session must be checked before the service-role client is created",
+  );
+});
+
 if (failures.length) {
   console.error(`FAIL ${failures.length} platform-admin shell test(s)`);
   for (const failure of failures) console.error(`- ${failure}`);

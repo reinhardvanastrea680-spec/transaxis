@@ -1,6 +1,8 @@
 "use server";
 
 import { createClient } from "@supabase/supabase-js";
+import { createClient as createServerClient } from "@/lib/supabase/server";
+import { isPlatformAdmin } from "@/lib/platform-admin";
 
 function getServiceClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -10,12 +12,44 @@ function getServiceClient() {
   });
 }
 
+/**
+ * Every mutating platform action authenticates the caller and checks the
+ * platform allowlist BEFORE the service-role client is created.
+ *
+ * A server action is a public HTTP endpoint. Without this check, anyone who
+ * discovered the action id could delete any account in the database using the
+ * service-role key, because the key itself carries no user context.
+ */
+async function requirePlatformAdmin(): Promise<
+  { ok: true; service: ReturnType<typeof getServiceClient> } | { ok: false; error: string }
+> {
+  const supabase = await createServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) return { ok: false, error: "Not signed in" };
+
+  const allowed = isPlatformAdmin(
+    user,
+    process.env.PLATFORM_ADMIN_EMAILS,
+    process.env.PLATFORM_ADMIN_USER_IDS,
+  );
+  if (!allowed) return { ok: false, error: "Not authorised" };
+
+  return { ok: true, service: getServiceClient() };
+}
+
 export type DeleteResult =
   | { success: true; deletedAuth: boolean; deletedProfile: boolean; deletedOrgData: string[] }
   | { success: false; error: string };
 
 export async function deletePlatformAccount(userId: string): Promise<DeleteResult> {
-  const service = getServiceClient();
+  const auth = await requirePlatformAdmin();
+  if (!auth.ok) return { success: false, error: auth.error };
+  const service = auth.service;
+
+  if (!userId) return { success: false, error: "No user selected" };
 
   // Check the user exists
   const { data: authUser, error: authError } = await service.auth.admin.getUserById(userId);
@@ -33,7 +67,9 @@ export async function deletePlatformAccount(userId: string): Promise<DeleteResul
 
   // Delete auth user (this cascades to profiles via FK)
   const { error: deleteAuthError } = await service.auth.admin.deleteUser(userId);
-  const deletedAuth = !deleteAuthError;
+  if (deleteAuthError) {
+    return { success: false, error: deleteAuthError.message };
+  }
 
   // Clean up organisation data if this was the last owner
   const deletedOrgData: string[] = [];
@@ -69,14 +105,18 @@ export async function deletePlatformAccount(userId: string): Promise<DeleteResul
 
   return {
     success: true,
-    deletedAuth,
+    deletedAuth: true,
     deletedProfile: true, // cascaded by FK
     deletedOrgData,
   };
 }
 
 export async function suspendPlatformAccount(userId: string, suspend: boolean): Promise<{ success: boolean; error?: string }> {
-  const service = getServiceClient();
+  const auth = await requirePlatformAdmin();
+  if (!auth.ok) return { success: false, error: auth.error };
+  const service = auth.service;
+
+  if (!userId) return { success: false, error: "No user selected" };
 
   // For now, implement as a flag in user_metadata
   const { data } = await service.auth.admin.getUserById(userId);
