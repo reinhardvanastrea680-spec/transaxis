@@ -209,6 +209,32 @@ test("the browser talks only to our own auth routes", () => {
   assert.match(pod, /\/api\/pods\/upload/);
 });
 
+test("the code the app accepts matches the code the app asks for", () => {
+  // Supabase's code length is a project setting, not a constant: this project
+  // issues an eight-digit code. Guessing six would have rejected every code
+  // the app actually sent, so the form and the server must both accept a
+  // range rather than a fixed width.
+  const verify = readFileSync("src/app/api/auth/verify-otp/route.ts", "utf8");
+  assert.match(verify, /\^\\d\{6,10\}\$/);
+
+  const form = readFileSync("src/app/login/login-form.tsx", "utf8");
+  assert.match(form, /maxLength=\{10\}/);
+
+  // No copy may promise a width the code does not have.
+  for (const file of [
+    "src/app/api/auth/otp/route.ts",
+    "src/app/api/auth/verify-otp/route.ts",
+    "src/app/login/login-form.tsx",
+  ]) {
+    const source = readFileSync(file, "utf8");
+    assert.doesNotMatch(
+      source,
+      /six-digit|6-digit/i,
+      `${file} promises a six-digit code`,
+    );
+  }
+});
+
 test("every auth route rate limits and checks the captcha", () => {
   // The limiter lives in one module so there is a single set of budgets.
   const limiter = readFileSync("src/lib/rate-limit.ts", "utf8");

@@ -73,7 +73,7 @@ const TEMPLATES = [
     subject: "Your Transaxis sign-in code",
     heading: "Your sign-in code",
     lead:
-      "Use the six-digit code below to finish signing in. It works once and expires shortly, so enter it in the app on the device you are signing in from.",
+      "Use the code below to finish signing in. It works once and expires shortly, so enter it in the app on the device you are signing in from.",
     button: "Sign in to Transaxis",
     note:
       "If you did not ask for this code, ignore this email. Nobody can sign in without it.",
@@ -111,7 +111,7 @@ const TEMPLATES = [
  * it already carries the redirect_to the app asked for, so the link lands back
  * on transaxis.com.ng rather than on a Supabase page.
  *
- * The sign-in template also carries `{{ .Token }}`, the six-digit code. When
+ * The sign-in template also carries `{{ .Token }}`, the numeric code. When
  * Supabase sends a one-time code, the code is the thing the user types — so
  * the email has to show it. Without that variable the email would only offer
  * a link, and a person on a phone would have to open it in a browser rather
@@ -124,7 +124,7 @@ function render(t) {
             <tr>
               <td style="padding:24px 32px 0 32px;">
                 <p style="margin:0;font-size:13px;line-height:1.6;color:${MUTED};">
-                  Your six-digit code is:
+                  Your sign-in code is:
                 </p>
                 <p style="margin:8px 0 0 0;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:32px;line-height:1.2;font-weight:700;letter-spacing:0.18em;color:${INK};">
                   {{ .Token }}

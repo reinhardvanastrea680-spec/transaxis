@@ -115,7 +115,7 @@ export function LoginForm({
     setStage("code");
     setNotice(
       result.data.message ??
-        `We sent a six-digit code to ${email}. It expires shortly.`,
+        `We sent a sign-in code to ${email}. It expires shortly.`,
     );
   }
 
@@ -242,7 +242,7 @@ export function LoginForm({
                 />
 
                 <p className="text-sm leading-6 text-ink-muted">
-                  We will email you a six-digit code. Use it to confirm your
+                  We will email you a code. Use it to confirm your
                   address and finish setting up your account — there is no
                   password to remember.
                 </p>
@@ -274,17 +274,17 @@ export function LoginForm({
             ) : (
               <form onSubmit={handleVerifyCode} className="space-y-5">
                 <p className="text-sm leading-6 text-ink-muted">
-                  Enter the six-digit code we sent to{" "}
+                  Enter the code we sent to{" "}
                   <span className="font-medium text-ink">{email}</span>.
                 </p>
 
                 <Input
-                  label="Six-digit code"
+                  label="Sign-in code"
                   type="text"
                   required
                   inputMode="numeric"
                   autoComplete="one-time-code"
-                  maxLength={6}
+                  maxLength={10}
                   value={code}
                   onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
                   placeholder="123456"

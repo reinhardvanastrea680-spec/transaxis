@@ -69,7 +69,7 @@ challenge may have been solved on. Empty means any hostname is accepted.
 ## One-time code for account creation
 
 Account creation no longer asks for a password. The user enters their email,
-gets a six-digit code, and types it back. The code proves the address belongs
+gets a code, and types it back. The code proves the address belongs
 to the person asking, so there is no password to phish, reuse, or leak from a
 breach elsewhere.
 

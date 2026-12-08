@@ -18,7 +18,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /**
  * Sends a one-time code for account creation.
  *
- * The user enters their email, gets a six-digit code by email, and types it
+ * The user enters their email, gets a code by email, and types it
  * back. The code is the proof of account ownership — no password is set at
  * sign-up, so there is no password to phish, reuse, or leak from a breach
  * elsewhere. It also means the address is verified before the account exists,
@@ -74,7 +74,7 @@ export async function POST(request: Request) {
   const supabase = await createClient();
 
   // Supabase sends the "Magic link" template for this flow, and that template
-  // carries `{{ .Token }}` — the six-digit code the user types back. The
+  // carries `{{ .Token }}` — the numeric code the user types back. The
   // template in this repo has been updated to show it; see
   // scripts/build-email-templates.mjs.
   const { error } = await supabase.auth.signInWithOtp({
@@ -98,7 +98,7 @@ export async function POST(request: Request) {
   return NextResponse.json(
     {
       success: true,
-      message: `We sent a six-digit code to ${email}. It expires shortly.`,
+      message: `We sent a sign-in code to ${email}. It expires shortly.`,
     },
     { headers: limitHeaders(ipOutcome) },
   );

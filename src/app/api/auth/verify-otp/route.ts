@@ -12,14 +12,25 @@ import {
 export const runtime = "nodejs";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const CODE_RE = /^\d{6}$/;
+
+/**
+ * The length of the code Supabase sends.
+ *
+ * It is not a constant: the project can configure it, and this one issues an
+ * eight-digit code. Guessing six would have rejected every code the app
+ * actually sent, so the accepted range is deliberately wide — any six to ten
+ * digits — and the server remains the only thing that decides whether a code
+ * is correct.
+ */
+const CODE_RE = /^\d{6,10}$/;
 
 /**
  * Exchanges the emailed code for a session.
  *
- * A six-digit code has a million combinations, so guessing one is cheap
- * unless the attempts are counted. They are: six tries per address per
- * fifteen minutes, and twenty-four per source address over the same window.
+ * A numeric code of this length has a large enough search space that guessing
+ * one is cheap unless the attempts are counted. They are: six tries per
+ * address per fifteen minutes, and twenty-four per source address over the
+ * same window.
  *
  * The code is verified once and consumed. There is no way to try a second
  * code in the same request, and a wrong code costs the user one of their
@@ -41,7 +52,7 @@ export async function POST(request: Request) {
   }
   if (!CODE_RE.test(code)) {
     return NextResponse.json(
-      { error: "Enter the six-digit code from your email." },
+      { error: "Enter the code from your email." },
       { status: 400 },
     );
   }
