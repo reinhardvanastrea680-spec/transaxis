@@ -73,6 +73,10 @@ export async function POST(request: Request) {
 
   const supabase = await createClient();
 
+  // Supabase sends the "Magic link" template for this flow, and that template
+  // carries `{{ .Token }}` — the six-digit code the user types back. The
+  // template in this repo has been updated to show it; see
+  // scripts/build-email-templates.mjs.
   const { error } = await supabase.auth.signInWithOtp({
     email,
     options: {
