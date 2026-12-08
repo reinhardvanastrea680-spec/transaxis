@@ -73,8 +73,8 @@ gets a code, and types it back. The code proves the address belongs
 to the person asking, so there is no password to phish, reuse, or leak from a
 breach elsewhere.
 
-For the email to show the code, the Supabase "Magic link" template must carry
-`{{ .Token }}`. The template in this repo now does:
+For the email to show the code, the Supabase template must carry `{{ .Token }}`.
+Both templates in this repo now do:
 
 ```bash
 npm run email:templates          # regenerate supabase/templates/
@@ -83,6 +83,20 @@ npm run email:configure -- --templates-only   # push it to Supabase
 
 The second command needs a Supabase personal access token (`sbp_…`), which is
 account-level and only used by that script. See `docs/AUTH.md`.
+
+**Both templates need it, not just one.** Supabase picks the template by the
+state of the address: an address that has already confirmed its email gets the
+"Magic link or OTP" template, while a new or unconfirmed address gets the
+"Confirm sign up" template — because the sign-in call also creates the
+account. Account creation therefore lands on the confirmation template, so a
+code in only the sign-in one would leave new signups with a link and no code.
+Both templates keep `{{ .ConfirmationURL }}` as well, so a user who clicks the
+link still signs in.
+
+The code length is a project setting, not a constant — this project issues an
+eight-digit code, and Supabase allows six to ten. The server accepts that
+whole range and the form allows ten digits, so the two cannot disagree about
+the width.
 
 ## Rate limiting
 
@@ -114,7 +128,8 @@ account-enumeration oracle.
 npm run test:auth-hardening
 ```
 
-Twelve checks covering the limiter's behaviour, the Turnstile rules, and the
+Fourteen checks covering the limiter's behaviour, the Turnstile rules, and the
 structural guarantees: no source file references the public anon key, no
-browser Supabase client exists, every auth route rate limits, and the browser
-only ever calls our own routes.
+browser Supabase client exists, every auth route rate limits, the browser only
+ever calls our own routes, the code length the form accepts matches the one
+the server accepts, and every template that can carry the code does.

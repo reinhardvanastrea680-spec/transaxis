@@ -44,7 +44,10 @@ export async function POST(request: Request) {
     AUTH_LIMITS.recoverIp,
   );
   if (!outcome.allowed) {
-    return tooManyRequests(outcome.retryAfterSeconds);
+    return tooManyRequests(
+        outcome.retryAfterSeconds,
+        AUTH_LIMITS.recoverIp.limit,
+      );
   }
 
   const supabase = await createClient();

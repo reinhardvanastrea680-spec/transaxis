@@ -64,7 +64,10 @@ export async function POST(request: Request) {
     AUTH_LIMITS.otpVerifyAccount,
   );
   if (!accountOutcome.allowed) {
-    return tooManyRequests(accountOutcome.retryAfterSeconds);
+    return tooManyRequests(
+      accountOutcome.retryAfterSeconds,
+      AUTH_LIMITS.otpVerifyAccount.limit,
+    );
   }
 
   const ipOutcome = spendLimit(
@@ -72,7 +75,10 @@ export async function POST(request: Request) {
     AUTH_LIMITS.otpVerifyIp,
   );
   if (!ipOutcome.allowed) {
-    return tooManyRequests(ipOutcome.retryAfterSeconds);
+    return tooManyRequests(
+      ipOutcome.retryAfterSeconds,
+      AUTH_LIMITS.otpVerifyIp.limit,
+    );
   }
 
   const supabase = await createClient();

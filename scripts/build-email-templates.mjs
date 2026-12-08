@@ -61,11 +61,13 @@ const TEMPLATES = [
     subject: "Confirm your Transaxis email",
     heading: "Confirm your email",
     lead:
-      "Welcome to Transaxis. Confirm this address and your workspace is ready — stock, dispatches and delivery proof in one place.",
+      "Welcome to Transaxis. Confirm this address and your workspace is ready — stock, dispatches and delivery proof in one place. Use the code below in the app to finish setting up your account.",
     button: "Confirm my email",
     note:
       "If you did not create a Transaxis account, ignore this email. Nothing is activated for this address until the link is opened.",
-    vars: ["ConfirmationURL"],
+    vars: ["ConfirmationURL", "Token"],
+    code: true,
+    codeLabel: "Your confirmation code is:",
   },
   {
     file: "magic-link.html",
@@ -111,11 +113,18 @@ const TEMPLATES = [
  * it already carries the redirect_to the app asked for, so the link lands back
  * on transaxis.com.ng rather than on a Supabase page.
  *
- * The sign-in template also carries `{{ .Token }}`, the numeric code. When
- * Supabase sends a one-time code, the code is the thing the user types — so
- * the email has to show it. Without that variable the email would only offer
- * a link, and a person on a phone would have to open it in a browser rather
- * than type the code into the app.
+ * The sign-in and confirmation templates also carry `{{ .Token }}`, the
+ * numeric code. When Supabase sends a one-time code, the code is the thing the
+ * user types — so the email has to show it. Without that variable the email
+ * would only offer a link, and a person on a phone would have to open it in a
+ * browser rather than type the code into the app.
+ *
+ * Both templates need it, not just one. Supabase picks the template by the
+ * state of the address: an address that has already confirmed its email gets
+ * the sign-in template, while a new or unconfirmed address gets the
+ * confirmation template, because the sign-in call also creates the account.
+ * Account creation therefore lands on the confirmation template — putting the
+ * code in only the sign-in one would leave new signups without a code to type.
  */
 function render(t) {
   const codeBlock = t.code
@@ -124,7 +133,7 @@ function render(t) {
             <tr>
               <td style="padding:24px 32px 0 32px;">
                 <p style="margin:0;font-size:13px;line-height:1.6;color:${MUTED};">
-                  Your sign-in code is:
+                  ${t.codeLabel ?? "Your sign-in code is:"}
                 </p>
                 <p style="margin:8px 0 0 0;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:32px;line-height:1.2;font-weight:700;letter-spacing:0.18em;color:${INK};">
                   {{ .Token }}

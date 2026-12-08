@@ -109,13 +109,23 @@ export function spendLimit(key: string, rule: RateLimitRule) {
   return authLimiter.attempt(key, rule);
 }
 
-/** The standard 429 response, with the retry hint in the headers. */
-export function tooManyRequests(retryAfterSeconds: number) {
+/**
+ * The standard 429 response, with the retry hint in the headers.
+ *
+ * The budget that was hit is passed in rather than reported as zero: a
+ * client that reads `x-ratelimit-limit` needs to know the size of the
+ * window it is being held back for, and zero would say the budget was
+ * nothing rather than exhausted.
+ */
+export function tooManyRequests(
+  retryAfterSeconds: number,
+  limit: number,
+) {
   const outcome = {
     allowed: false,
     remaining: 0,
     retryAfterSeconds,
-    limit: 0,
+    limit,
   };
   return Response.json(
     {
@@ -124,7 +134,11 @@ export function tooManyRequests(retryAfterSeconds: number) {
     },
     {
       status: 429,
-      headers: rateLimitHeaders(outcome),
+      headers: {
+        ...rateLimitHeaders(outcome),
+        // A cached 429 would keep refusing the user after the window opens.
+        "cache-control": "no-store",
+      },
     },
   );
 }

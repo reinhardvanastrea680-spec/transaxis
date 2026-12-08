@@ -55,7 +55,10 @@ export async function POST(request: Request) {
     AUTH_LIMITS.otpRequestAccount,
   );
   if (!accountOutcome.allowed) {
-    return tooManyRequests(accountOutcome.retryAfterSeconds);
+    return tooManyRequests(
+      accountOutcome.retryAfterSeconds,
+      AUTH_LIMITS.otpRequestAccount.limit,
+    );
   }
 
   const ipOutcome = spendLimit(
@@ -63,7 +66,10 @@ export async function POST(request: Request) {
     AUTH_LIMITS.otpRequestIp,
   );
   if (!ipOutcome.allowed) {
-    return tooManyRequests(ipOutcome.retryAfterSeconds);
+    return tooManyRequests(
+      ipOutcome.retryAfterSeconds,
+      AUTH_LIMITS.otpRequestIp.limit,
+    );
   }
 
   const captcha = await verifyTurnstile(body.turnstileToken, "signup", ip);
@@ -73,9 +79,11 @@ export async function POST(request: Request) {
 
   const supabase = await createClient();
 
-  // Supabase sends the "Magic link" template for this flow, and that template
-  // carries `{{ .Token }}` — the numeric code the user types back. The
-  // template in this repo has been updated to show it; see
+  // Which template Supabase sends depends on the state of the address: an
+  // address that has already confirmed its email gets the "Magic link or OTP"
+  // template, while a new or unconfirmed address gets the "Confirm sign up"
+  // template, because this call also creates the account. Both carry
+  // `{{ .Token }}` — the numeric code the user types back. See
   // scripts/build-email-templates.mjs.
   const { error } = await supabase.auth.signInWithOtp({
     email,

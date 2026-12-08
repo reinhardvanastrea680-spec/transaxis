@@ -58,7 +58,10 @@ export async function POST(request: Request) {
   // accounts looks innocent per account but is obvious per address.
   const ipOutcome = spendLimit(`signin:ip:${ip}`, AUTH_LIMITS.signinIp);
   if (!ipOutcome.allowed) {
-    return tooManyRequests(ipOutcome.retryAfterSeconds);
+    return tooManyRequests(
+      ipOutcome.retryAfterSeconds,
+      AUTH_LIMITS.signinIp.limit,
+    );
   }
 
   // The account budget counts failures only.
@@ -67,7 +70,10 @@ export async function POST(request: Request) {
     AUTH_LIMITS.signinAccount,
   );
   if (!accountOutcome.allowed) {
-    return tooManyRequests(accountOutcome.retryAfterSeconds);
+    return tooManyRequests(
+      accountOutcome.retryAfterSeconds,
+      AUTH_LIMITS.signinAccount.limit,
+    );
   }
 
   const captcha = await verifyTurnstile(body.turnstileToken, "login", ip);

@@ -235,6 +235,35 @@ test("the code the app accepts matches the code the app asks for", () => {
   }
 });
 
+test("every template that can carry the code does carry it", () => {
+  // Supabase picks the template by the state of the address: an address that
+  // has confirmed its email gets the sign-in template, while a new or
+  // unconfirmed address gets the confirmation template — because the sign-in
+  // call also creates the account. Account creation therefore lands on the
+  // confirmation template, so a code in only one of them leaves new signups
+  // with nothing to type.
+  for (const file of ["magic-link.html", "confirmation.html"]) {
+    const html = readFileSync(`supabase/templates/${file}`, "utf8");
+    assert.match(
+      html,
+      /\{\{ \.Token \}\}/,
+      `${file} does not carry the one-time code`,
+    );
+    // The link stays as a fallback: a user who clicks it still signs in.
+    assert.match(html, /\{\{ \.ConfirmationURL \}\}/, `${file} lost its link`);
+  }
+
+  // The generator is the source of truth for the bodies, so it has to ask for
+  // the code in both templates too — otherwise a regeneration drops it.
+  const generator = readFileSync("scripts/build-email-templates.mjs", "utf8");
+  const codeBlocks = generator.match(/code:\s*true/g) ?? [];
+  assert.equal(
+    codeBlocks.length,
+    2,
+    "the generator asks for the code in only one template",
+  );
+});
+
 test("every auth route rate limits and checks the captcha", () => {
   // The limiter lives in one module so there is a single set of budgets.
   const limiter = readFileSync("src/lib/rate-limit.ts", "utf8");
