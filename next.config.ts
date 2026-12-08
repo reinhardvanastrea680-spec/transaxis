@@ -100,6 +100,11 @@ const nextConfig: NextConfig = {
   cacheComponents: false,
   partialPrefetching: false,
   poweredByHeader: false,
+  experimental: {
+    // Set by the Next.js security upgrade (16.4.3 -> 16.5.1) because the
+    // installed version was affected by a published security advisory.
+    agentUpgrade: "security",
+  },
   turbopack: {
     rules: {
       "*.css": {
