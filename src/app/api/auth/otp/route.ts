@@ -1,0 +1,101 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { getSiteUrl } from "@/lib/supabase/site-url";
+import { verifyTurnstile } from "@/lib/turnstile";
+import {
+  AUTH_LIMITS,
+  accountKey,
+  limitHeaders,
+  requestIp,
+  spendLimit,
+  tooManyRequests,
+} from "@/lib/auth-server";
+
+export const runtime = "nodejs";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Sends a one-time code for account creation.
+ *
+ * The user enters their email, gets a six-digit code by email, and types it
+ * back. The code is the proof of account ownership — no password is set at
+ * sign-up, so there is no password to phish, reuse, or leak from a breach
+ * elsewhere. It also means the address is verified before the account exists,
+ * which is what stops throwaway sign-ups.
+ *
+ * `shouldCreateUser: true` is what makes this the signup path. The same
+ * Supabase call with `false` is a passwordless sign-in for an existing
+ * account, and this route deliberately does not expose that.
+ */
+export async function POST(request: Request) {
+  let body: { email?: string; turnstileToken?: string };
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  }
+
+  const email = (body.email ?? "").trim().toLowerCase();
+
+  if (!email || !EMAIL_RE.test(email)) {
+    return NextResponse.json(
+      { error: "Enter a valid email address." },
+      { status: 400 },
+    );
+  }
+
+  const ip = await requestIp();
+
+  // Two budgets: one per address, one per source. A script that walks a list
+  // of addresses trips the address budget; a script that hammers one address
+  // from many places trips the IP budget.
+  const accountOutcome = spendLimit(
+    `otp:account:${accountKey(email)}`,
+    AUTH_LIMITS.otpRequestAccount,
+  );
+  if (!accountOutcome.allowed) {
+    return tooManyRequests(accountOutcome.retryAfterSeconds);
+  }
+
+  const ipOutcome = spendLimit(
+    `otp:ip:${ip}`,
+    AUTH_LIMITS.otpRequestIp,
+  );
+  if (!ipOutcome.allowed) {
+    return tooManyRequests(ipOutcome.retryAfterSeconds);
+  }
+
+  const captcha = await verifyTurnstile(body.turnstileToken, "signup", ip);
+  if (!captcha.ok) {
+    return NextResponse.json({ error: captcha.reason }, { status: 400 });
+  }
+
+  const supabase = await createClient();
+
+  const { error } = await supabase.auth.signInWithOtp({
+    email,
+    options: {
+      shouldCreateUser: true,
+      emailRedirectTo: `${getSiteUrl() ?? ""}/auth/callback?next=/onboarding`,
+    },
+  });
+
+  if (error) {
+    // A failed send is almost always Supabase's own rate limit or a mail
+    // configuration problem. Either way the user needs to know it did not
+    // go out, so say that rather than showing a generic failure.
+    const message = /rate limit|too many|security/i.test(error.message)
+      ? "Too many codes requested. Please wait a few minutes and try again."
+      : "We could not send the code just now. Please try again shortly.";
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
+
+  return NextResponse.json(
+    {
+      success: true,
+      message: `We sent a six-digit code to ${email}. It expires shortly.`,
+    },
+    { headers: limitHeaders(ipOutcome) },
+  );
+}

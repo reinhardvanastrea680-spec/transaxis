@@ -1,87 +1,36 @@
-"use client";
-
-import { Suspense, useState } from "react";
-import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Boxes, Globe } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import type { Metadata } from "next";
+import { LoginForm } from "./login-form";
 import { googleErrorMessage } from "@/lib/google-oauth";
-import { passwordProblem, isPasswordValid } from "@/lib/password";
-import { safeAuthRedirect } from "@/lib/auth-redirect";
-import { signUpWithPassword } from "./actions";
-import { PasswordRules } from "@/components/password-rules";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Reveal } from "@/components/ui/reveal";
+import { turnstileSiteKey } from "@/lib/turnstile";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 
-function LoginPageInner() {
-  const configured = Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-  );
+export const metadata: Metadata = {
+  title: "Sign in",
+  description: "Sign in to your Transaxis workspace.",
+};
 
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const destination = safeAuthRedirect(searchParams.get("next"));
-  const [mode, setMode] = useState<"signin" | "signup">(
-    searchParams.get("mode") === "signup" ? "signup" : "signin",
-  );
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(() =>
-    googleErrorMessage(searchParams.get("error")),
-  );
-  const [notice, setNotice] = useState<string | null>(null);
+type SearchParams = Promise<{
+  mode?: string | string[];
+  next?: string | string[];
+  error?: string | string[];
+}>;
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setLoading(true);
-    setError(null);
-    setNotice(null);
+function first(value: string | string[] | undefined): string | null {
+  if (Array.isArray(value)) return value[0] ?? null;
+  return value ?? null;
+}
 
-    if (mode === "signup") {
-      // Check locally first so the user gets an instant, specific reason rather
-      // than a round-trip. The server action re-validates — this is a courtesy.
-      const problem = passwordProblem(password);
-      if (problem) {
-        setError(problem);
-        setLoading(false);
-        return;
-      }
-
-      const result = await signUpWithPassword(email, password);
-      if (result?.error) {
-        setError(result.error);
-        setLoading(false);
-        return;
-      }
-
-      if (result?.needsEmailConfirmation) {
-        setNotice(
-          "Account created. Check your inbox to confirm your email, then sign in.",
-        );
-        setMode("signin");
-      } else {
-        // Confirmation is disabled on this project, so the action already
-        // established a session.
-        router.push(destination);
-      }
-      setLoading(false);
-      return;
-    }
-
-    const supabase = createClient();
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
-    if (error) setError(error.message);
-    else router.push(destination);
-    setLoading(false);
-  }
-
-  if (!configured) {
+/**
+ * The login page is a server component so the Turnstile site key can be read
+ * here and handed to the form, and so the "Supabase is not configured" state
+ * can be decided without shipping any credential to the browser.
+ */
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}) {
+  if (!isSupabaseConfigured()) {
     return (
       <main className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-6 py-12">
         <div className="w-full max-w-md rounded-card border border-warn/30 bg-warn-soft p-8 text-center">
@@ -98,146 +47,15 @@ function LoginPageInner() {
     );
   }
 
+  const params = await searchParams;
+
   return (
-    <main className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-5 py-12 sm:px-6">
-      <div className="w-full max-w-md">
-        <Reveal className="mb-8 text-center">
-          <span className="mx-auto flex size-11 items-center justify-center rounded-control bg-brand text-white">
-            <Boxes size={20} strokeWidth={1.75} aria-hidden="true" />
-          </span>
-          <h1 className="mt-5 text-2xl font-semibold tracking-[-0.02em] text-ink">
-            {mode === "signin" ? "Welcome back" : "Create your account"}
-          </h1>
-          <p className="mt-2 text-sm text-ink-muted">
-            {mode === "signin"
-              ? "Sign in to your Transaxis workspace"
-              : "Start managing your logistics operations"}
-          </p>
-        </Reveal>
-
-        <Reveal delay={0.06}>
-          <div className="rounded-card border border-line bg-surface p-6 shadow-sm ring-1 ring-black/[0.02] sm:p-8">
-            <form onSubmit={handleSubmit} className="space-y-5">
-              <Input
-                label="Email address"
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@company.com"
-              />
-              <div>
-                <Input
-                  label="Password"
-                  type="password"
-                  required
-                  autoComplete={
-                    mode === "signin" ? "current-password" : "new-password"
-                  }
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                />
-                {mode === "signup" && (
-                  <PasswordRules
-                    password={password}
-                    className="mt-3 rounded-control border border-line bg-sunken/50 px-3 py-2.5"
-                  />
-                )}
-                {mode === "signin" && (
-                  <div className="mt-1.5 flex justify-end">
-                    <Link
-                      href="/forgot-password"
-                      className="text-xs font-medium text-brand transition-colors hover:text-brand-hover"
-                    >
-                      Forgot password?
-                    </Link>
-                  </div>
-                )}
-              </div>
-
-              {error && (
-                <div
-                  role="alert"
-                  className="rounded-control border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-sm text-danger"
-                >
-                  {error}
-                </div>
-              )}
-              {notice && (
-                <div className="rounded-control border border-brand/20 bg-brand-soft px-3.5 py-2.5 text-sm text-brand-ink">
-                  {notice}
-                </div>
-              )}
-
-              <Button
-                type="submit"
-                size="lg"
-                loading={loading}
-                className="w-full"
-                disabled={mode === "signup" && !isPasswordValid(password)}
-              >
-                {mode === "signin" ? "Sign in" : "Create account"}
-              </Button>
-            </form>
-
-            <div className="my-6 flex items-center gap-3">
-              <span className="h-px flex-1 bg-line" />
-              <span className="text-xs text-ink-faint">or</span>
-              <span className="h-px flex-1 bg-line" />
-            </div>
-
-              <Button
-                type="button"
-                variant="outline"
-                size="lg"
-                className="w-full"
-                onClick={() => {
-                  setError(null);
-                  setLoading(true);
-                  // Our own route, so Google's consent sheet names
-                  // transaxis.com.ng instead of the Supabase project URL.
-                  // It falls back to Supabase's hosted flow if the Google
-                  // client credentials are not configured.
-                  window.location.assign(new URL(`/api/auth/google/start?next=${encodeURIComponent(destination)}`, window.location.origin).toString());
-                }}
-                disabled={loading}
-              >
-                <Globe size={16} aria-hidden="true" />
-                Continue with Google
-              </Button>
-
-            <p className="mt-6 text-center text-sm text-ink-muted">
-              {mode === "signin" ? "New here?" : "Already have an account?"}{" "}
-              <button
-                type="button"
-                onClick={() => {
-                  setMode(mode === "signin" ? "signup" : "signin");
-                  setError(null);
-                  setNotice(null);
-                }}
-                className="font-medium text-brand transition-colors hover:text-brand-hover"
-              >
-                {mode === "signin" ? "Create an account" : "Sign in"}
-              </button>
-            </p>
-          </div>
-        </Reveal>
-
-        <p className="mt-8 text-center text-xs text-ink-faint">
-          By continuing, you agree to our Terms of Service and Privacy Policy.
-        </p>
-      </div>
-    </main>
+    <LoginForm
+      siteKey={turnstileSiteKey()}
+      initialMode={first(params.mode) === "signup" ? "signup" : "signin"}
+      next={first(params.next)}
+      error={googleErrorMessage(first(params.error))}
+    />
   );
 }
 
-
-export default function LoginPage() {
-  return (
-    <Suspense fallback={<div className="flex min-h-[calc(100vh-4rem)] items-center justify-center"><div className="size-8 animate-spin rounded-full border-2 border-brand border-t-transparent" /></div>}>
-      <LoginPageInner />
-    </Suspense>
-  );
-}

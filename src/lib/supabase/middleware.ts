@@ -1,9 +1,10 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { supabaseAnonKey, supabaseUrl } from "./keys";
 
 export async function updateSession(request: NextRequest) {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const url = supabaseUrl();
+  const key = supabaseAnonKey();
 
   // If Supabase is not configured yet, don't block the request.
   if (!url || !key) {
@@ -29,14 +30,19 @@ export async function updateSession(request: NextRequest) {
      * relying on the HSTS redirect to catch it. On a first visit — before the
      * browser has seen the Strict-Transport-Security header — a captive portal
      * or a network that downgrades the request would otherwise receive the
-     * token. `HttpOnly` is deliberately not set here: the browser client in
-     * src/lib/supabase/client.ts reads this cookie for sign-in and storage
-     * uploads, so hiding it from scripts would break those flows.
+     * token.
+     *
+     * `HttpOnly` hides the cookie from scripts. It used to be deliberately
+     * omitted, because the browser client read this cookie to sign in and to
+     * upload photos. The browser no longer talks to Supabase at all, so the
+     * cookie is now server-only and can be hidden from JavaScript — which
+     * means a script injected into the page cannot steal the session.
      */
     cookieOptions: {
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       path: "/",
+      httpOnly: true,
     },
     cookies: {
       getAll() {

@@ -1,17 +1,22 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { supabaseAnonKey, supabaseUrl } from "./keys";
 
 export async function createClient() {
   const cookieStore = await cookies();
 
   return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    supabaseUrl()!,
+    supabaseAnonKey()!,
     {
       cookieOptions: {
         secure: process.env.NODE_ENV === "production",
         sameSite: "lax",
         path: "/",
+        // The browser never reads the session cookie now, so it can be hidden
+        // from scripts. A script injected into the page therefore cannot read
+        // the session out of it.
+        httpOnly: true,
       },
       cookies: {
         getAll() {

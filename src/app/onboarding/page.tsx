@@ -4,8 +4,6 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { Boxes } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
-import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createOrganization, joinOrganization } from "./actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,30 +22,43 @@ export default function OnboardingPage() {
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
-    if (!isSupabaseConfigured()) {
-      setChecking(false);
-      return;
+    let cancelled = false;
+
+    async function check() {
+      try {
+        const response = await fetch("/api/auth/session", {
+          cache: "no-store",
+        });
+        if (!response.ok) {
+          if (!cancelled) router.push("/login");
+          return;
+        }
+        const data = (await response.json()) as {
+          authenticated?: boolean;
+          orgId?: string | null;
+        };
+        if (cancelled) return;
+
+        if (!data.authenticated) {
+          router.push("/login");
+          return;
+        }
+        // Already part of an organisation: there is nothing to set up.
+        if (data.orgId) {
+          router.push("/dashboard");
+          return;
+        }
+        setChecking(false);
+      } catch {
+        if (!cancelled) router.push("/login");
+      }
     }
-    const supabase = createClient();
-    (async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) {
-        router.push("/login");
-        return;
-      }
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("org_id")
-        .eq("id", user.id)
-        .maybeSingle();
-      if (profile?.org_id) {
-        router.push("/dashboard");
-        return;
-      }
-      setChecking(false);
-    })();
+
+    void check();
+
+    return () => {
+      cancelled = true;
+    };
   }, [router]);
 
   async function handleCreate(e: React.FormEvent) {
@@ -90,20 +101,6 @@ export default function OnboardingPage() {
     return (
       <main className="flex min-h-[calc(100vh-4rem)] items-center justify-center">
         <div className="size-8 animate-spin rounded-full border-2 border-brand border-t-transparent" />
-      </main>
-    );
-  }
-
-  if (!isSupabaseConfigured()) {
-    return (
-      <main className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-6 py-12">
-        <div className="w-full max-w-md rounded-card border border-warn/30 bg-warn-soft p-8 text-center">
-          <h1 className="text-xl font-semibold text-ink">Setup required</h1>
-          <p className="mt-2 text-sm text-ink-muted">
-            Supabase is not configured. Copy <code>.env.local.example</code> to{" "}
-            <code>.env.local</code> and restart.
-          </p>
-        </div>
       </main>
     );
   }

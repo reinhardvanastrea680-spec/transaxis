@@ -31,11 +31,16 @@ test("the Supabase OAuth callback preserves the requested return path", () => {
 });
 
 test("password login uses the validated next path instead of hardcoded dashboard", () => {
-  const source = readFileSync("src/app/login/page.tsx", "utf8");
-  assert.match(source, /safeAuthRedirect\(searchParams\.get\("next"\)\)/);
-  assert.doesNotMatch(source, /router\.push\("\/dashboard"\)/);
-  assert.match(source, /router\.push\(destination\)/);
-  assert.match(source, /api\/auth\/google\/start\?next=\$\{encodeURIComponent\(destination\)\}/);
+  // The form is where the redirect is applied now; the page only reads the
+  // query string and hands the value over.
+  const page = readFileSync("src/app/login/page.tsx", "utf8");
+  assert.match(page, /next=\{first\(params\.next\)\}/);
+
+  const form = readFileSync("src/app/login/login-form.tsx", "utf8");
+  assert.match(form, /safeAuthRedirect\(next\)/);
+  assert.doesNotMatch(form, /router\.push\("\/dashboard"\)/);
+  assert.match(form, /router\.push\(destination\)/);
+  assert.match(form, /api\/auth\/google\/start\?next=\$\{encodeURIComponent\(destination\)\}/);
 });
 
 test("Google OAuth carries the return path through its secure cookie and callback", () => {

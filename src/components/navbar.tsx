@@ -1,11 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Boxes, LogOut, Menu, X } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
-import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { BRAND_TILE_CSS, brandAsset } from "@/lib/brand";
@@ -52,48 +50,52 @@ export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
-    if (!isSupabaseConfigured()) {
-      setLoading(false);
-      return;
-    }
-    const supabase = createClient();
+    let cancelled = false;
 
-    async function loadRole(userId: string | undefined) {
-      if (!userId) {
-        setRole(null);
-        return;
+    async function load() {
+      try {
+        const response = await fetch("/api/auth/session", {
+          cache: "no-store",
+        });
+        if (!response.ok) return;
+        const data = (await response.json()) as {
+          authenticated?: boolean;
+          email?: string | null;
+          role?: string | null;
+        };
+        if (cancelled) return;
+        setEmail(data.email ?? null);
+        setRole(data.role ?? null);
+      } catch {
+        // A failed session read leaves the visitor signed out, which is the
+        // safe thing to show.
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-      const { data } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", userId)
-        .maybeSingle();
-      setRole(data?.role ?? null);
     }
 
-    supabase.auth.getUser().then(async ({ data }) => {
-      setEmail(data.user?.email ?? null);
-      await loadRole(data.user?.id);
-      setLoading(false);
-    });
+    void load();
 
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (_e, session) => {
-      setEmail(session?.user?.email ?? null);
-      await loadRole(session?.user?.id);
-    });
-
-    return () => subscription.unsubscribe();
+    // The session can change in another tab (a sign-out there should sign
+    // this one out too), and on focus the cookie may have been refreshed.
+    const onFocus = () => void load();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", onFocus);
+    };
   }, []);
 
-  async function signOut() {
-    if (!isSupabaseConfigured()) return;
-    const supabase = createClient();
-    await supabase.auth.signOut();
+  const signOut = useCallback(async () => {
+    try {
+      await fetch("/api/auth/signout", { method: "POST" });
+    } catch {
+      // Even if the call fails, send them to the login page: the server
+      // session is what matters, and it will be gone or rejected anyway.
+    }
     router.push("/login");
     router.refresh();
-  }
+  }, [router]);
 
   const isAuthPage = pathname === "/login" || pathname.startsWith("/auth");
   const isLanding = pathname === "/";

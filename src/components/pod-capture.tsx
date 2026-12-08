@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, CheckCircle2, ImagePlus, MapPin, RotateCcw } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { beginPodCapture, confirmPodUpload } from "@/app/dispatch/pod-actions";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -146,16 +145,29 @@ export function PodCapture({
       return;
     }
 
-    const supabase = createClient();
-    const { error: uploadError } = await supabase.storage
-      .from(begun.bucket ?? "pod")
-      .upload(begun.path, blob, { contentType: "image/jpeg", upsert: false });
+    // The photo goes through our own upload route, which checks the path
+    // against the caller's organisation and permissions before storing it.
+    // The browser used to upload straight to Supabase Storage with the anon
+    // key, which is what this change removed.
+    const body = new FormData();
+    body.set("path", begun.path);
+    body.set(
+      "file",
+      new File([blob], "proof-of-delivery.jpg", { type: "image/jpeg" }),
+    );
 
-    if (uploadError) {
+    const response = await fetch("/api/pods/upload", {
+      method: "POST",
+      body,
+    });
+
+    if (!response.ok) {
+      const data = (await response.json().catch(() => ({}))) as {
+        error?: string;
+      };
       setError(
-        uploadError.message.toLowerCase().includes("fetch")
-          ? "Upload failed — check your connection and try again."
-          : uploadError.message,
+        data.error ??
+          "Upload failed — check your connection and try again.",
       );
       setStage("preview");
       return;

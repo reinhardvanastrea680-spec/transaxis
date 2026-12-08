@@ -1,0 +1,86 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import {
+  AUTH_LIMITS,
+  accountKey,
+  limitHeaders,
+  requestIp,
+  spendLimit,
+  tooManyRequests,
+} from "@/lib/auth-server";
+
+export const runtime = "nodejs";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const CODE_RE = /^\d{6}$/;
+
+/**
+ * Exchanges the emailed code for a session.
+ *
+ * A six-digit code has a million combinations, so guessing one is cheap
+ * unless the attempts are counted. They are: six tries per address per
+ * fifteen minutes, and twenty-four per source address over the same window.
+ *
+ * The code is verified once and consumed. There is no way to try a second
+ * code in the same request, and a wrong code costs the user one of their
+ * attempts rather than silently failing.
+ */
+export async function POST(request: Request) {
+  let body: { email?: string; code?: string };
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  }
+
+  const email = (body.email ?? "").trim().toLowerCase();
+  const code = (body.code ?? "").replace(/\s+/g, "");
+
+  if (!email || !EMAIL_RE.test(email)) {
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  }
+  if (!CODE_RE.test(code)) {
+    return NextResponse.json(
+      { error: "Enter the six-digit code from your email." },
+      { status: 400 },
+    );
+  }
+
+  const ip = await requestIp();
+
+  const accountOutcome = spendLimit(
+    `otp:verify:account:${accountKey(email)}`,
+    AUTH_LIMITS.otpVerifyAccount,
+  );
+  if (!accountOutcome.allowed) {
+    return tooManyRequests(accountOutcome.retryAfterSeconds);
+  }
+
+  const ipOutcome = spendLimit(
+    `otp:verify:ip:${ip}`,
+    AUTH_LIMITS.otpVerifyIp,
+  );
+  if (!ipOutcome.allowed) {
+    return tooManyRequests(ipOutcome.retryAfterSeconds);
+  }
+
+  const supabase = await createClient();
+
+  const { data, error } = await supabase.auth.verifyOtp({
+    email,
+    token: code,
+    type: "email",
+  });
+
+  if (error || !data.user) {
+    return NextResponse.json(
+      { error: "That code is not valid or has expired." },
+      { status: 400, headers: limitHeaders(ipOutcome) },
+    );
+  }
+
+  return NextResponse.json(
+    { success: true, email: data.user.email ?? email },
+    { headers: limitHeaders(ipOutcome) },
+  );
+}

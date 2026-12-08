@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { KeyRound } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 
 /**
  * Recovers a session from an implicit-flow fragment.
@@ -15,9 +14,9 @@ import { createClient } from "@/lib/supabase/client";
  *                    a server — so the callback route cannot see it and the
  *                    page would wrongly report "link no longer valid".
  *
- * This runs in the browser, exchanges the fragment for a cookie-backed session,
- * then refreshes so the server component re-renders as signed in. Without it,
- * any recovery link delivered in implicit mode dead-ends.
+ * The browser reads the fragment and posts the tokens to our own recovery
+ * route, which exchanges them for a cookie-backed session on the server. That
+ * is what lets the anon key stay off the browser entirely.
  */
 export function RecoveryLinkHandler() {
   const router = useRouter();
@@ -39,14 +38,16 @@ export function RecoveryLinkHandler() {
     setVerifying(true);
 
     let cancelled = false;
-    const supabase = createClient();
 
-    supabase.auth
-      .setSession({ access_token: accessToken, refresh_token: refreshToken })
-      .then(({ error }) => {
+    fetch("/api/auth/recover", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ accessToken, refreshToken }),
+    })
+      .then(async (response) => {
         if (cancelled) return;
 
-        if (error) {
+        if (!response.ok) {
           // Leave the fragment alone: the page's own "expired link" message is
           // the right thing to show, and it explains what to do next.
           setVerifying(false);
@@ -64,6 +65,9 @@ export function RecoveryLinkHandler() {
           `${window.location.pathname}?recovered=1`,
         );
         router.refresh();
+      })
+      .catch(() => {
+        if (!cancelled) setVerifying(false);
       });
 
     return () => {
