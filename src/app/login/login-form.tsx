@@ -4,7 +4,6 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Boxes, Globe, MailCheck } from "lucide-react";
-import { googleErrorMessage } from "@/lib/google-oauth";
 import { safeAuthRedirect } from "@/lib/auth-redirect";
 import { Turnstile } from "@/components/turnstile";
 import { Button } from "@/components/ui/button";

@@ -8,7 +8,7 @@
 import { createClient, type User } from "@supabase/supabase-js";
 import { headers } from "next/headers";
 import { createClient as createServerClient } from "@/lib/supabase/server";
-import { supabaseAnonKey, supabaseUrl } from "@/lib/supabase/keys";
+import { supabaseUrl } from "@/lib/supabase/keys";
 import {
   AUTH_LIMITS,
   authLimiter,

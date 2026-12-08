@@ -35,16 +35,22 @@ export function RecoveryLinkHandler() {
     const type = params.get("type");
     if (type && type !== "recovery") return;
 
-    setVerifying(true);
-
     let cancelled = false;
 
-    fetch("/api/auth/recover", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ accessToken, refreshToken }),
-    })
-      .then(async (response) => {
+    async function verify() {
+      // Yield before touching state, so the update lands after the effect has
+      // finished rather than during it.
+      await Promise.resolve();
+      if (cancelled) return;
+      setVerifying(true);
+
+      try {
+        const response = await fetch("/api/auth/recover", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ accessToken, refreshToken }),
+        });
+
         if (cancelled) return;
 
         if (!response.ok) {
@@ -65,10 +71,12 @@ export function RecoveryLinkHandler() {
           `${window.location.pathname}?recovered=1`,
         );
         router.refresh();
-      })
-      .catch(() => {
+      } catch {
         if (!cancelled) setVerifying(false);
-      });
+      }
+    }
+
+    void verify();
 
     return () => {
       cancelled = true;

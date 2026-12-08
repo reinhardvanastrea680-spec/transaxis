@@ -45,8 +45,6 @@ type Props = {
 export function Turnstile({ siteKey, action, onToken }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
-  const onTokenRef = useRef(onToken);
-  onTokenRef.current = onToken;
 
   useEffect(() => {
     if (!siteKey) return;
@@ -69,9 +67,9 @@ export function Turnstile({ siteKey, action, onToken }: Props) {
         sitekey: key,
         action,
         theme: "auto",
-        callback: (token) => onTokenRef.current(token),
-        "expired-callback": () => onTokenRef.current(null),
-        "error-callback": () => onTokenRef.current(null),
+        callback: (token) => onToken(token),
+        "expired-callback": () => onToken(null),
+        "error-callback": () => onToken(null),
       });
     }
 
@@ -84,7 +82,7 @@ export function Turnstile({ siteKey, action, onToken }: Props) {
       script.async = true;
       script.defer = true;
       script.onload = render;
-      script.onerror = () => onTokenRef.current(null);
+      script.onerror = () => onToken(null);
       document.head.appendChild(script);
     }
 
@@ -95,6 +93,10 @@ export function Turnstile({ siteKey, action, onToken }: Props) {
         widgetIdRef.current = null;
       }
     };
+    // `onToken` is a fresh closure on every render of the parent, but the
+    // widget only needs the one it was created with; re-rendering it would
+    // discard the user's solved challenge.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [siteKey, action]);
 
   if (!siteKey) return null;

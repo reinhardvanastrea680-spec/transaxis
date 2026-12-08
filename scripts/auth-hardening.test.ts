@@ -9,7 +9,6 @@ import {
 } from "../src/lib/rate-limit.ts";
 import {
   isTurnstileRequired,
-  turnstileSiteKey,
 } from "../src/lib/turnstile.ts";
 
 let passed = 0;
@@ -36,7 +35,7 @@ function sourceFiles(root = "src"): string[] {
 }
 
 test("the limiter allows requests until the limit and then blocks", () => {
-  let now = 1_000_000;
+  const now = 1_000_000;
   const limiter = new RateLimiter(() => now);
   const rule = { limit: 3, windowMs: 10_000 };
 
