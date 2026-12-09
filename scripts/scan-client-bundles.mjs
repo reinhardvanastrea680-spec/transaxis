@@ -157,3 +157,42 @@ if (failures.length) {
 }
 
 console.log("\n  PASSED\n");
+
+// --- The live site, for comparison ---------------------------------------
+//
+// The point of the whole change is what a visitor's browser receives. The
+// live site still runs the old build, so it still ships the key; this shows
+// the difference in one line rather than leaving it to be argued about.
+
+const live = process.env.LIVE_URL;
+if (live) {
+  try {
+    const page = await fetch(`${live}/login`, {
+      headers: { "user-agent": "Mozilla/5.0" },
+    });
+    const html = await page.text();
+    const chunks = [...new Set(html.match(/\/_next\/static\/[^"']+\.js/g) ?? [])];
+
+    let leaked = 0;
+    for (const chunk of chunks) {
+      const text = await fetch(`${live}${chunk}`, {
+        headers: { "user-agent": "Mozilla/5.0" },
+      }).then((r) => r.text());
+      if ((anonKey && text.includes(anonKey)) ||
+          (supabaseUrl && text.includes(supabaseUrl))) {
+        leaked += 1;
+      }
+    }
+
+    console.log(`  live site (${live})`);
+    console.log(
+      leaked
+        ? `    LEAKS  ${leaked} of ${chunks.length} browser chunks carry the key`
+        : `    clean  none of ${chunks.length} browser chunks carry the key`,
+    );
+    console.log("");
+  } catch (error) {
+    console.log(`  live site: could not be checked — ${error}`);
+    console.log("");
+  }
+}
