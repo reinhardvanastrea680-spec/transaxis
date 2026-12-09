@@ -66,19 +66,20 @@ Steps 1 to 3 are a dozen clicks and, worse, leave the two keys in two
 different places. A script does it in one:
 
 ```bash
-CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... \
-  node scripts/setup-turnstile.mjs --apply
+CLOUDFLARE_API_TOKEN=... node scripts/setup-turnstile.mjs --apply
 ```
 
-It creates the widget with the right hostnames, reads the secret key back,
-sets all four variables on Vercel for production, preview and development,
-and updates the local `.env.local`. Without `--apply` it only reports what it
-would do.
+It finds the account from the token, creates the widget with the right
+hostnames, reads the secret key back, sets all four variables on Vercel for
+production, preview and development, and updates the local `.env.local`.
+Without `--apply` it only reports what it would do. Run it twice and it
+reuses the widget rather than making a second one.
 
-The API token needs `Turnstile Sites Write` and `Account Settings Read`,
-scoped to this account only. Create one at
-<https://dash.cloudflare.com/profile/api-tokens>. It is account-level and
-only used by that script — revoke it once the widget exists.
+The API token is a **custom** token — not one of Cloudflare's presets — with
+`Turnstile Sites Write` and `Account Settings Read`, scoped to this account
+only. Create one at <https://dash.cloudflare.com/profile/api-tokens>. It is
+account-level and only used by that script — revoke it once the widget
+exists.
 
 The token is verified on the server against Cloudflare before an auth request
 does any work. The action is checked as well, so a token solved on the sign-up

@@ -11,15 +11,18 @@
  * development, and in the local .env.local.
  *
  * Needs a Cloudflare API token with `Turnstile Sites Write` (or
- * `Account Settings Write`) and `Account Settings Read`, plus the account id:
+ * `Account Settings Write`) and `Account Settings Read`:
  *
- *   CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... \
- *     node scripts/setup-turnstile.mjs
+ *   CLOUDFLARE_API_TOKEN=... node scripts/setup-turnstile.mjs --apply
+ *
+ * The account id is looked up from the token, so it does not have to be
+ * found. Pass CLOUDFLARE_ACCOUNT_ID if the token can see more than one
+ * account.
  *
  * The token is account-level and only used by this script. Create one at
- * https://dash.cloudflare.com/profile/api-tokens — a template with the
- * permissions above, scoped to this account only. Revoke it when done; this
- * script does not need to run more than once.
+ * https://dash.cloudflare.com/profile/api-tokens — a CUSTOM token, not one
+ * of the presets, with the permissions above, scoped to this account only.
+ * Revoke it when done; this script does not need to run more than once.
  *
  * Nothing is created until --apply is passed. Without it the script only
  * reports what it would do, which makes a dry run safe.
@@ -67,13 +70,9 @@ if (!token) {
   process.exit(1);
 }
 
-if (!accountId) {
-  console.error(
-    "\n  CLOUDFLARE_ACCOUNT_ID is not set.\n" +
-      "  It is on the dashboard, under any zone: Account > Account ID.\n",
-  );
-  process.exit(1);
-}
+// The account id is discoverable from the token, so it is looked up rather
+// than asked for. It can still be passed in explicitly.
+let resolvedAccountId = accountId;
 
 async function api(method, path, body) {
   const res = await fetch(`${API}${path}`, {
@@ -104,34 +103,112 @@ async function api(method, path, body) {
   return json.result;
 }
 
-// --- 1. The widget -------------------------------------------------------
+// --- 1. The account ------------------------------------------------------
 
 console.log("\n  Cloudflare Turnstile\n");
 
+if (!resolvedAccountId) {
+  try {
+    const accounts = await api("GET", "/accounts");
+    const usable = (Array.isArray(accounts) ? accounts : [accounts]).filter(
+      (a) => a && a.id,
+    );
+    if (usable.length === 1) {
+      resolvedAccountId = usable[0].id;
+      console.log(`  account     ${usable[0].name} (${resolvedAccountId})`);
+    } else if (usable.length > 1) {
+      console.error(
+        `  The token can see ${usable.length} accounts. Pass one with` +
+          " CLOUDFLARE_ACCOUNT_ID.\n",
+      );
+      for (const a of usable) console.error(`    - ${a.name}: ${a.id}`);
+      console.error("");
+      process.exit(1);
+    } else {
+      throw new Error("the token can see no accounts");
+    }
+  } catch (error) {
+    console.error(
+      `  Could not work out the account: ${error.message}\n` +
+        "  Set CLOUDFLARE_ACCOUNT_ID — it is on the dashboard, in the\n" +
+        "  right-hand column of any zone's Overview page.\n" +
+        "  If the token cannot list accounts, it needs the\n" +
+        "  `Account Settings Read` permission.\n",
+    );
+    process.exit(1);
+  }
+}
+
+// --- 2. The widget -------------------------------------------------------
+
+// Reuse the widget if it already exists, so running this twice does not
+// leave a pile of duplicates behind.
 let widget;
+let reused = false;
+
 try {
-  widget = await api(
-    "POST",
-    `/accounts/${accountId}/challenges/widgets`,
-    {
-      name: WIDGET_NAME,
-      domains: DOMAINS,
-      mode: "managed",
-    },
+  const existing = await api(
+    "GET",
+    `/accounts/${resolvedAccountId}/challenges/widgets`,
   );
-} catch (error) {
-  console.error(`  ${error.message}\n`);
-  process.exit(1);
+  const list = Array.isArray(existing) ? existing : existing?.result ?? [];
+  const match = list.find((w) => w?.name === WIDGET_NAME);
+  if (match) {
+    // The list does not include the secret, so the details are fetched.
+    widget = await api(
+      "GET",
+      `/accounts/${resolvedAccountId}/challenges/widgets/${match.sitekey}`,
+    );
+    reused = true;
+    console.log(`  widget      reusing the existing one`);
+  }
+} catch {
+  // Listing is a convenience, not a requirement.
+}
+
+if (!widget) {
+  try {
+    widget = await api(
+      "POST",
+      `/accounts/${resolvedAccountId}/challenges/widgets`,
+      {
+        name: WIDGET_NAME,
+        domains: DOMAINS,
+        mode: "managed",
+      },
+    );
+    console.log(`  widget      created`);
+  } catch (error) {
+    console.error(`  ${error.message}\n`);
+    process.exit(1);
+  }
+} else {
+  // Make sure the reused widget allows the hostnames it needs to.
+  const missing = DOMAINS.filter(
+    (d) => !(widget.domains ?? []).includes(d),
+  );
+  if (missing.length) {
+    const updated = await api(
+      "PUT",
+      `/accounts/${resolvedAccountId}/challenges/widgets/${widget.sitekey}`,
+      {
+        name: widget.name,
+        domains: [...(widget.domains ?? []), ...missing],
+        mode: widget.mode,
+      },
+    ).catch(() => null);
+    if (updated) widget = updated;
+  }
 }
 
 const siteKey = widget.sitekey;
 const secretKey = widget.secret;
 
-console.log(`  widget created`);
 console.log(`    name     ${widget.name}`);
 console.log(`    mode     ${widget.mode}`);
 console.log(`    domains  ${(widget.domains ?? []).join(", ")}`);
 console.log(`    site key ${siteKey.slice(0, 12)}…`);
+void reused;
 
 if (!siteKey || !secretKey) {
   console.error("\n  The API did not return both keys — stopping.\n");
