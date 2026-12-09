@@ -41,9 +41,15 @@ NEXT_PUBLIC_TURNSTILE_SITE_KEY=0x...      # public, safe in the browser
 TURNSTILE_SECRET_KEY=0x...                # server-only
 ```
 
-The old `NEXT_PUBLIC_SUPABASE_ANON_KEY` still works as a fallback, so an
-existing deployment keeps running. To finish the move: set `SUPABASE_ANON_KEY`
-on Vercel, then delete `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+The old `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NEXT_PUBLIC_SUPABASE_URL` still
+work as a fallback, so an existing deployment keeps running. On Vercel the
+move is already complete: the server-only names are set for production,
+preview and development, and the two public names have been removed — so the
+key cannot be inlined into a browser bundle again, even by accident.
+
+The `SUPABASE_ANON_KEY` fallback in `src/lib/supabase/keys.ts` reads the
+public name only as a last resort, and no client-reachable module can reach
+that file, so the fallback cannot leak.
 
 ## Cloudflare Turnstile
 
@@ -65,6 +71,24 @@ production must fail loudly rather than silently removing the protection. Set
 
 `TURNSTILE_ALLOWED_HOSTNAMES` optionally restricts which hostnames a
 challenge may have been solved on. Empty means any hostname is accepted.
+
+### The Content-Security-Policy has to allow Cloudflare
+
+The app sends a strict CSP, and the captcha is a script from Cloudflare that
+renders itself in an iframe and calls back to Cloudflare. The policy has to
+name `https://challenges.cloudflare.com` in three directives, or the browser
+refuses the widget:
+
+| Directive | Why |
+| --- | --- |
+| `script-src` | the widget's own script |
+| `frame-src` | the iframe it renders into |
+| `connect-src` | the calls it makes back to Cloudflare |
+
+Missing any one of them is silent: the page still loads, the form still
+works, and the captcha simply never appears. The server then refuses every
+sign-in and sign-up for want of a token nobody was shown. `next.config.ts`
+names Cloudflare in all three, and a test asserts it stays that way.
 
 ## One-time code for account creation
 
@@ -128,8 +152,26 @@ account-enumeration oracle.
 npm run test:auth-hardening
 ```
 
-Fourteen checks covering the limiter's behaviour, the Turnstile rules, and the
+Fifteen checks covering the limiter's behaviour, the Turnstile rules, and the
 structural guarantees: no source file references the public anon key, no
 browser Supabase client exists, every auth route rate limits, the browser only
 ever calls our own routes, the code length the form accepts matches the one
-the server accepts, and every template that can carry the code does.
+the server accepts, every template that can carry the code does, and the
+Content-Security-Policy allows the captcha to load.
+
+There is also a test for the Turnstile verification itself, which calls
+Cloudflare with their published test keys:
+
+```bash
+npm run test:turnstile
+```
+
+And a scan of the built output, which is what proves the key is not in a
+browser bundle:
+
+```bash
+npm run build && npm run scan:bundles
+```
+
+The scan reports the anon key absent from every client file and present in
+the server files, where it belongs.

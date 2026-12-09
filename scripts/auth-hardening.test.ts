@@ -235,6 +235,36 @@ test("the code the app accepts matches the code the app asks for", () => {
   }
 });
 
+test("the content security policy allows the captcha to load", () => {
+  // The CSP has to name Cloudflare in three places or the browser refuses the
+  // widget: the script itself, the iframe it renders into, and the calls it
+  // makes back. Missing any one of them means the captcha silently never
+  // appears — the form still works, so nothing looks broken until the
+  // server starts refusing requests for a token that was never solved.
+  const config = readFileSync("next.config.ts", "utf8");
+
+  // The directives are built with template literals and can wrap over
+  // several lines, so the check looks at the whole config rather than one
+  // line of it.
+  for (const directive of ["script-src", "connect-src", "frame-src"]) {
+    assert.ok(
+      config.includes(directive),
+      `the CSP has no ${directive} directive`,
+    );
+  }
+
+  // Each of the three must name the Turnstile origin. Counting the
+  // references catches a directive that was added without it.
+  const references = config.match(/TURNSTILE_ORIGIN/g) ?? [];
+  assert.ok(
+    references.length >= 4,
+    `the CSP names Cloudflare only ${references.length} times — one of script-src, connect-src or frame-src is missing it`,
+  );
+
+  // And the origin must be the real one.
+  assert.match(config, /TURNSTILE_ORIGIN = "https:\/\/challenges\.cloudflare\.com"/);
+});
+
 test("every template that can carry the code does carry it", () => {
   // Supabase picks the template by the state of the address: an address that
   // has confirmed its email gets the sign-in template, while a new or

@@ -41,6 +41,19 @@ try {
 const isDev = process.env.NODE_ENV !== "production";
 
 /**
+ * Cloudflare Turnstile.
+ *
+ * The widget is a script from Cloudflare that renders itself in an iframe and
+ * talks back to the page. The CSP has to name all three, or the browser
+ * refuses them and the captcha silently never appears:
+ *
+ *   - script-src   the widget's own script
+ *   - frame-src    the iframe it renders into
+ *   - connect-src  the calls it makes back to Cloudflare
+ */
+const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
+
+/**
  * Video embeds are only ever rendered from a demo URL the operator configures,
  * and only ever for these hosts (see src/lib/demo-video.ts).
  */
@@ -55,15 +68,15 @@ const csp = [
   "default-src 'self'",
   // 'unsafe-inline' is required by Next's inline hydration payload; 'unsafe-eval'
   // only in dev, where the bundler evaluates modules.
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} ${TURNSTILE_ORIGIN}`,
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob:${supabaseOrigin ? ` ${supabaseOrigin}` : ""}`,
   "font-src 'self' data:",
   `connect-src 'self'${supabaseOrigin ? ` ${supabaseOrigin}` : ""}${
     supabaseSocket ? ` ${supabaseSocket}` : ""
-  }${isDev ? " ws://localhost:* http://localhost:*" : ""}`,
+  } ${TURNSTILE_ORIGIN}${isDev ? " ws://localhost:* http://localhost:*" : ""}`,
   "media-src 'self' blob:",
-  `frame-src 'self' ${VIDEO_FRAMES.join(" ")}`,
+  `frame-src 'self' ${VIDEO_FRAMES.join(" ")} ${TURNSTILE_ORIGIN}`,
   "worker-src 'self' blob:",
   "manifest-src 'self'",
   "object-src 'none'",

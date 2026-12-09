@@ -18,7 +18,7 @@
     "test:auth-hardening": "node scripts/auth-hardening.test.ts",
     "test:platform-admin": "node scripts/platform-admin.test.ts && node scripts/platform-admin-shell.test.ts",
     "test:demo": "node scripts/demo-video.test.ts",
-    "test": "npm run test:stock && npm run test:dispatch && npm run test:password && npm run test:scan && npm run test:barcode && npm run test:plans && npm run test:consent && npm run test:chatbot && npm run test:auth-hardening && npm run test:platform-admin && npm run test:demo && npm run test:google && npm run test:auth-redirect && npm run test:verify",
+    "test": "npm run test:stock && npm run test:dispatch && npm run test:password && npm run test:scan && npm run test:barcode && npm run test:plans && npm run test:consent && npm run test:chatbot && npm run test:auth-hardening && npm run test:turnstile && npm run test:platform-admin && npm run test:demo && npm run test:google && npm run test:auth-redirect && npm run test:verify",
     "demo:auth": "node scripts/demo/auth.mjs",
     "demo:record": "node scripts/demo/record.mjs",
     "demo:assemble": "node scripts/demo/assemble.mjs",
@@ -31,7 +31,9 @@
     "og": "node scripts/generate-og.mjs",
     "test:google": "node scripts/google-oauth.test.ts",
     "test:auth-redirect": "node scripts/auth-redirect.test.ts",
-    "test:verify": "node scripts/paystack-verify.test.ts"
+    "test:verify": "node scripts/paystack-verify.test.ts",
+    "scan:bundles": "node scripts/scan-client-bundles.mjs",
+    "test:turnstile": "node scripts/turnstile.test.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

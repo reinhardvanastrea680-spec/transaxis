@@ -77,11 +77,13 @@ try {
   console.log("✓ inserted products");
 
   // 5. Sign in as each user (RLS applies)
-  const clientA = createClient(URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || SERVICE);
+  // The server-only anon key is preferred; the old public name still works.
+  const ANON = process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const clientA = createClient(URL, ANON || SERVICE);
   // use password auth
   const { data: sa, error: sae } = await clientA.auth.signInWithPassword({ email: emailA, password: pw });
   if (sae) throw sae;
-  const clientB = createClient(URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || SERVICE);
+  const clientB = createClient(URL, ANON || SERVICE);
   const { data: sb, error: sbe } = await clientB.auth.signInWithPassword({ email: emailB, password: pw });
   if (sbe) throw sbe;
 

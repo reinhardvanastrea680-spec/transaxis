@@ -1,9 +1,16 @@
 const fs = require('fs');
 
-const env = fs.readFileSync('C:/Users/User/Downloads/Anderx_Steve/.env.local', 'utf8');
-const url = (env.match(/NEXT_PUBLIC_SUPABASE_URL=(.*)/) || [])[1].trim();
-const anon = (env.match(/NEXT_PUBLIC_SUPABASE_ANON_KEY=(.*)/) || [])[1].trim();
-const svc = (env.match(/SUPABASE_SERVICE_ROLE_KEY=(.*)/) || [])[1].trim();
+// The env file lives next to the repo, not at a path baked in from another
+// machine. The server-only names are preferred; the old NEXT_PUBLIC_ names
+// still work as a fallback.
+const env = fs.readFileSync(__dirname + '/../.env.local', 'utf8');
+const valueOf = (name) => {
+  const match = env.match(new RegExp(`^${name}=(.*)$`, 'm'));
+  return match ? match[1].trim() : '';
+};
+const url = valueOf('SUPABASE_URL') || valueOf('NEXT_PUBLIC_SUPABASE_URL');
+const anon = valueOf('SUPABASE_ANON_KEY') || valueOf('NEXT_PUBLIC_SUPABASE_ANON_KEY');
+const svc = valueOf('SUPABASE_SERVICE_ROLE_KEY');
 
 const ADMIN = { apikey: svc, Authorization: 'Bearer ' + svc, 'Content-Type': 'application/json' };
 
