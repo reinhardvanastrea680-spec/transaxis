@@ -122,6 +122,31 @@ eight-digit code, and Supabase allows six to ten. The server accepts that
 whole range and the form allows ten digits, so the two cannot disagree about
 the width.
 
+## Before deploying
+
+```bash
+npm run check:deploy
+```
+
+It checks that every variable the hardened auth needs is present, that the
+public Supabase names are gone, and it warns when a Cloudflare test key is
+still in place. It changes nothing.
+
+This check exists for one specific failure: **the app refuses every sign-in
+and sign-up in production when the captcha is not configured.** That is the
+correct behaviour — a missing captcha must fail loudly rather than silently
+removing the protection — but a deployment without the Cloudflare keys locks
+every user out of the app. Set `TURNSTILE_REQUIRED=false` to run production
+without a captcha (not recommended, and the check will still pass because the
+variable is then explicit).
+
+Two more checks cover the same ground:
+
+```bash
+npm run test:turnstile       # exercises the captcha against Cloudflare
+npm run build && npm run scan:bundles   # proves the key is not in a browser bundle
+```
+
 ## Rate limiting
 
 `src/lib/rate-limit.ts` holds the budgets. They are per-process, so on Vercel

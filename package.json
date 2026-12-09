@@ -33,7 +33,8 @@
     "test:auth-redirect": "node scripts/auth-redirect.test.ts",
     "test:verify": "node scripts/paystack-verify.test.ts",
     "scan:bundles": "node scripts/scan-client-bundles.mjs",
-    "test:turnstile": "node scripts/turnstile.test.ts"
+    "test:turnstile": "node scripts/turnstile.test.ts",
+    "check:deploy": "node scripts/check-deploy-readiness.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

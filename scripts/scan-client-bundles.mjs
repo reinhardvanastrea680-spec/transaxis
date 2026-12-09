@@ -10,12 +10,14 @@
  * is not what ships. This scans the built output, because that is the claim
  * that has to hold.
  *
- * It also checks the opposite: the key must be present in the server bundles,
- * because the server is the side that needs it. A build where it is in
- * neither would mean the app cannot authenticate at all.
+ * The key must be in NO bundle at all — not the client ones, and not the
+ * server ones either. A server-only environment variable is read at runtime,
+ * not inlined at build time, so the built server code holds no copy of it.
+ * That is better than merely keeping it out of the browser: the value is not
+ * sitting in the deployed artefacts for anyone to read.
  *
  * Requires a build first: npm run build && node scripts/scan-client-bundles.mjs
- * Exits non-zero if the key is found in a client bundle.
+ * Exits non-zero if the key is found in any bundle.
  */
 
 import fs from "node:fs";
@@ -133,14 +135,17 @@ if (otherJwts.length) {
   console.log(`  PASS  no other JWT in any client bundle`);
 }
 
-if (!serverKeyHits.length) {
+if (serverKeyHits.length) {
+  // A server-only variable is read at runtime, so finding it in a bundle
+  // means something inlined it — which is the exact mistake this scan exists
+  // to catch.
   failures.push(
-    "the anon key is in no server bundle either — the app could not authenticate",
+    `the anon key is in ${serverKeyHits.length} server bundle(s) — something is inlining it`,
   );
-  console.log(`  FAIL  no anon key in the server bundle (the app is broken)`);
+  console.log(`  FAIL  the anon key is in a server bundle`);
 } else {
   console.log(
-    `  PASS  the anon key is in the server bundle (${serverKeyHits.length} files), where it belongs`,
+    `  PASS  the anon key is in no server bundle either — it is read at runtime`,
   );
 }
 
