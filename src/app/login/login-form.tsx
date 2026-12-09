@@ -128,12 +128,15 @@ export function LoginForm({
     const result = await postJson("/api/auth/verify-otp", {
       email,
       code,
+      turnstileToken: token,
     });
 
     setLoading(false);
 
     if (!result.ok) {
       setError(result.data.error ?? "That code is not valid or has expired.");
+      // The captcha is single-use, so a refused attempt needs a fresh one.
+      setToken(null);
       return;
     }
 
@@ -304,6 +307,15 @@ export function LoginForm({
                     {notice}
                   </div>
                 )}
+
+                {/* A fresh captcha for this step: the one solved to request
+                    the code was spent by that request, and the token only
+                    works once. */}
+                <Turnstile
+                  siteKey={siteKey}
+                  action="signup"
+                  onToken={setToken}
+                />
 
                 <Button
                   type="submit"

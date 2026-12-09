@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { verifyTurnstile } from "@/lib/turnstile";
 import {
   AUTH_LIMITS,
   accountKey,
@@ -37,7 +38,7 @@ const CODE_RE = /^\d{6,10}$/;
  * attempts rather than silently failing.
  */
 export async function POST(request: Request) {
-  let body: { email?: string; code?: string };
+  let body: { email?: string; code?: string; turnstileToken?: string };
   try {
     body = await request.json();
   } catch {
@@ -58,6 +59,19 @@ export async function POST(request: Request) {
   }
 
   const ip = await requestIp();
+
+  // The captcha is checked BEFORE the limiter spends its budget, for the same
+  // reason as everywhere else: a request that would be refused anyway must
+  // not cost a real user their allowance.
+  //
+  // This route is where a one-time code is brute-forced, so it is also where
+  // the captcha earns its keep. The budget behind it is ten tries per
+  // address per quarter of an hour; the captcha means an attempt costs
+  // nothing to make until a person has solved a challenge.
+  const captcha = await verifyTurnstile(body.turnstileToken, "signup", ip);
+  if (!captcha.ok) {
+    return NextResponse.json({ error: captcha.reason }, { status: 400 });
+  }
 
   const accountOutcome = spendLimit(
     `otp:verify:account:${accountKey(email)}`,

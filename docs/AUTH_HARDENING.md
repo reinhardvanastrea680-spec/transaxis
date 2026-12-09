@@ -147,6 +147,17 @@ npm run test:turnstile       # exercises the captcha against Cloudflare
 npm run build && npm run scan:bundles   # proves the key is not in a browser bundle
 ```
 
+And one drives the whole account-creation flow against a running server —
+both the code and the emailed link, plus the captcha gate:
+
+```bash
+npm run build && npm run start -- --port 3222
+npm run test:auth-flow -- http://127.0.0.1:3222
+```
+
+It needs a running server and working Supabase credentials, so it is not in
+the fast test chain.
+
 ## Rate limiting
 
 `src/lib/rate-limit.ts` holds the budgets. They are per-process, so on Vercel
@@ -161,6 +172,15 @@ reaches the limiter at all.
 | Code request | 6 / hour | 3 / hour |
 | Code verification | 30 / 15 min | 10 / 15 min |
 | Link recovery | 10 / hour | — |
+
+The captcha is checked **before** a budget is spent. A budget spent on a
+request that was going to be refused anyway is a budget an attacker can burn
+for free: a bot that cannot solve the challenge would still use up the
+allowance, and every real user behind the same address would be locked out.
+Solving the challenge is the proof that the request is worth counting.
+
+The code-verification route is captcha-gated for the same reason it matters
+most there: that is where a one-time code would be brute-forced.
 
 The sign-in account budget counts **failures only**, so a legitimate user who
 mistypes their password a few times is not locked out by their own typos,

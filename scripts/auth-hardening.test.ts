@@ -294,6 +294,28 @@ test("every template that can carry the code does carry it", () => {
   );
 });
 
+test("the captcha is checked before the limiter spends its budget", () => {
+  // A budget spent on a request that was going to be refused anyway is a
+  // budget an attacker can burn for free: a bot that cannot solve the
+  // challenge would still use up the allowance, and every real user behind
+  // the same address would be locked out.
+  for (const file of [
+    "src/app/api/auth/otp/route.ts",
+    "src/app/api/auth/verify-otp/route.ts",
+    "src/app/api/auth/signin/route.ts",
+  ]) {
+    const source = readFileSync(file, "utf8");
+    const captcha = source.indexOf("verifyTurnstile(");
+    const spend = source.indexOf("spendLimit(");
+    assert.ok(captcha !== -1, `${file} does not check the captcha`);
+    assert.ok(spend !== -1, `${file} does not rate limit`);
+    assert.ok(
+      captcha < spend,
+      `${file} spends its rate-limit budget before checking the captcha`,
+    );
+  }
+});
+
 test("every auth route rate limits and checks the captcha", () => {
   // The limiter lives in one module so there is a single set of budgets.
   const limiter = readFileSync("src/lib/rate-limit.ts", "utf8");

@@ -54,6 +54,18 @@ export async function POST(request: Request) {
 
   const ip = await requestIp();
 
+  // The captcha is checked BEFORE the limiter spends its budget.
+  //
+  // A budget spent on a request that was going to be refused anyway is a
+  // budget an attacker can burn for free: a bot that cannot solve the
+  // challenge would still use up the allowance, and every real user behind
+  // the same address would be locked out. Solving the challenge is the
+  // proof that the request is worth counting.
+  const captcha = await verifyTurnstile(body.turnstileToken, "login", ip);
+  if (!captcha.ok) {
+    return NextResponse.json({ error: captcha.reason }, { status: 400 });
+  }
+
   // The IP budget counts every attempt, because a spray across many
   // accounts looks innocent per account but is obvious per address.
   const ipOutcome = spendLimit(`signin:ip:${ip}`, AUTH_LIMITS.signinIp);
@@ -74,11 +86,6 @@ export async function POST(request: Request) {
       accountOutcome.retryAfterSeconds,
       AUTH_LIMITS.signinAccount.limit,
     );
-  }
-
-  const captcha = await verifyTurnstile(body.turnstileToken, "login", ip);
-  if (!captcha.ok) {
-    return NextResponse.json({ error: captcha.reason }, { status: 400 });
   }
 
   const supabase = await createClient();
