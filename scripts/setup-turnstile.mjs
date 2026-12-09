@@ -35,6 +35,19 @@ const API = "https://api.cloudflare.com/client/v4";
 /** The hostnames the widget may appear on. */
 const DOMAINS = ["transaxis.com.ng", "www.transaxis.com.ng", "localhost"];
 
+/**
+ * The hostnames a challenge may be solved on.
+ *
+ * Production does not include localhost: a challenge solved on someone's own
+ * machine could otherwise be replayed against the live site. Development adds
+ * it, because that is where the app is run locally.
+ */
+const ALLOWED_HOSTNAMES = {
+  production: "transaxis.com.ng,www.transaxis.com.ng",
+  preview: "transaxis.com.ng,www.transaxis.com.ng",
+  development: "transaxis.com.ng,www.transaxis.com.ng,localhost",
+};
+
 const WIDGET_NAME = "Transaxis sign-in and sign-up";
 
 function loadEnv(file = ".env.local") {
@@ -226,7 +239,6 @@ if (!apply) {
 const VERCEL_VARS = [
   { name: "NEXT_PUBLIC_TURNSTILE_SITE_KEY", value: siteKey },
   { name: "TURNSTILE_SECRET_KEY", value: secretKey },
-  { name: "TURNSTILE_ALLOWED_HOSTNAMES", value: DOMAINS.join(",") },
 ];
 
 // The secret key must be a secret; the site key is public by design.
@@ -239,8 +251,20 @@ console.log("\n  setting the environment variables\n");
 // the value never appears in a command line or in this script's output.
 const { spawnSync } = await import("node:child_process");
 
-for (const v of VERCEL_VARS) {
+const VARIABLES = [
+  ...VERCEL_VARS,
+  {
+    name: "TURNSTILE_ALLOWED_HOSTNAMES",
+    // Per environment: production must not accept a challenge solved on a
+    // local machine.
+    valueFor: (environment) => ALLOWED_HOSTNAMES[environment],
+  },
+];
+
+for (const v of VARIABLES) {
   for (const environment of ["production", "preview", "development"]) {
+    const value = v.valueFor ? v.valueFor(environment) : v.value;
+    const secret = SECRETS.has(v.name);
     const args = [
       "npx",
       "--yes",
@@ -252,13 +276,26 @@ for (const v of VERCEL_VARS) {
       "--force",
       "--yes",
     ];
-    if (SECRETS.has(v.name)) args.push("--sensitive");
 
-    const result = spawnSync(args[0], args.slice(1), {
-      input: v.value,
-      encoding: "utf8",
-      shell: true,
-    });
+    let result;
+    if (secret) {
+      // A secret goes in on stdin, so the value never appears in a command
+      // line or in the shell's history.
+      args.push("--sensitive");
+      result = spawnSync(args[0], args.slice(1), {
+        input: value,
+        encoding: "utf8",
+        shell: true,
+      });
+    } else {
+      // The site key is public by design — it is meant to reach the browser —
+      // and Vercel only accepts a non-sensitive value as an argument.
+      args.push("--type", "config", "--value", value);
+      result = spawnSync(args[0], args.slice(1), {
+        encoding: "utf8",
+        shell: true,
+      });
+    }
 
     const ok = result.status === 0;
     console.log(
@@ -277,8 +314,9 @@ for (const v of VERCEL_VARS) {
 const envPath = ".env.local";
 let local = fs.existsSync(envPath) ? fs.readFileSync(envPath, "utf8") : "";
 
-for (const v of VERCEL_VARS) {
-  const line = `${v.name}=${v.value}`;
+for (const v of VARIABLES) {
+  const value = v.valueFor ? v.valueFor("development") : v.value;
+  const line = `${v.name}=${value}`;
   const pattern = new RegExp(`^${v.name}=.*$`, "m");
   local = pattern.test(local)
     ? local.replace(pattern, line)
