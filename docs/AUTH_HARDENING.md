@@ -60,6 +60,26 @@ that file, so the fallback cannot leak.
 3. Put the site key in `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and the secret key in
    `TURNSTILE_SECRET_KEY`.
 
+### Doing it in one step
+
+Steps 1 to 3 are a dozen clicks and, worse, leave the two keys in two
+different places. A script does it in one:
+
+```bash
+CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... \
+  node scripts/setup-turnstile.mjs --apply
+```
+
+It creates the widget with the right hostnames, reads the secret key back,
+sets all four variables on Vercel for production, preview and development,
+and updates the local `.env.local`. Without `--apply` it only reports what it
+would do.
+
+The API token needs `Turnstile Sites Write` and `Account Settings Read`,
+scoped to this account only. Create one at
+<https://dash.cloudflare.com/profile/api-tokens>. It is account-level and
+only used by that script — revoke it once the widget exists.
+
 The token is verified on the server against Cloudflare before an auth request
 does any work. The action is checked as well, so a token solved on the sign-up
 widget cannot be replayed against the sign-in endpoint.
@@ -107,6 +127,16 @@ npm run email:configure -- --templates-only   # push it to Supabase
 
 The second command needs a Supabase personal access token (`sbp_…`), which is
 account-level and only used by that script. See `docs/AUTH.md`.
+
+To confirm what Supabase actually stored, without trusting the push:
+
+```bash
+npm run email:verify
+```
+
+It reads the templates back through the Management API and checks that the
+two that must carry the code do carry it, and that every template still
+carries its link.
 
 **Both templates need it, not just one.** Supabase picks the template by the
 state of the address: an address that has already confirmed its email gets the

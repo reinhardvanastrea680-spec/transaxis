@@ -78,7 +78,9 @@ const env = { ...loadEnv(), ...process.env };
 const token = valueOf("--token") || env.SUPABASE_ACCESS_TOKEN;
 const smtpPass = valueOf("--smtp-pass") || env.RESEND_API_KEY;
 
-const supabaseUrl = env.NEXT_PUBLIC_SUPABASE_URL || "";
+// The public URL variable is gone — the browser no longer talks to Supabase,
+// so the project ref is read from the server-only one.
+const supabaseUrl = env.SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL || "";
 const ref = valueOf("--ref") || (supabaseUrl.match(/https:\/\/([a-z0-9]+)\.supabase\.co/)?.[1] ?? "");
 
 function die(message, hint) {

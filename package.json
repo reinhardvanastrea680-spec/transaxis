@@ -27,6 +27,7 @@
     "email:templates": "node scripts/build-email-templates.mjs",
     "email:check": "node scripts/configure-auth-email.mjs --check",
     "email:configure": "node scripts/configure-auth-email.mjs",
+    "email:verify": "node scripts/verify-auth-templates.mjs",
     "brand": "node scripts/generate-brand.mjs && node scripts/generate-og.mjs",
     "og": "node scripts/generate-og.mjs",
     "test:google": "node scripts/google-oauth.test.ts",
