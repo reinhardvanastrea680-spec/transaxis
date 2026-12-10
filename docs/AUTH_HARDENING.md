@@ -85,6 +85,32 @@ The token is verified on the server against Cloudflare before an auth request
 does any work. The action is checked as well, so a token solved on the sign-up
 widget cannot be replayed against the sign-in endpoint.
 
+### The captcha may solve itself
+
+The widget is in **managed** mode, which is Cloudflare's recommended default.
+It runs quiet checks in the background and hands back a token when the visitor
+looks like a person — so most people never click anything. The "Verify you
+are human" box appears and clears on its own, and that is the captcha
+working, not failing.
+
+A checkbox is only shown when Cloudflare is unsure. If a visitor does see a
+box and it does not clear, that is a real challenge and it needs a click.
+
+The proof that the token was issued and accepted is in the request: the
+server refuses a sign-up that arrives without one, so a form that submits is
+a form whose captcha was solved.
+
+### The captcha is checked before the rate limit
+
+The order matters. If the limiter spent its budget first, a bot that could
+not solve the challenge would still use up the allowance, and every real
+user behind the same address would be locked out. Solving the challenge is
+the proof that a request is worth counting.
+
+A consequence for testing: a request without a captcha token is refused by
+the captcha and never reaches the limiter, so the limiter cannot be tested
+without a valid token.
+
 Without a secret key, no captcha is required in development but sign-in and
 sign-up are refused in production — that is deliberate. A missing captcha in
 production must fail loudly rather than silently removing the protection. Set
@@ -182,12 +208,24 @@ And one drives the whole account-creation flow against a running server —
 both the code and the emailed link, plus the captcha gate:
 
 ```bash
-npm run build && npm run start -- --port 3222
-npm run test:auth-flow -- http://127.0.0.1:3222
+npm run test:auth-flow
 ```
 
-It needs a running server and working Supabase credentials, so it is not in
-the fast test chain.
+It starts its own server, runs the checks, and deletes the accounts it
+created. It needs working Supabase credentials, so it is not in the fast test
+chain.
+
+And one checks the live pages signed in, which is the check that would have
+caught the staff-page crash:
+
+```bash
+npm run verify:pages
+```
+
+> **These are shell commands.** Run them in a terminal — PowerShell, Command
+> Prompt or Git Bash — not in the browser's developer console. The console
+> expects JavaScript, so a shell command pasted into it fails with
+> `SyntaxError: Unexpected identifier 'POST'`.
 
 ## Rate limiting
 

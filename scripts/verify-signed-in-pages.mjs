@@ -1,12 +1,18 @@
 #!/usr/bin/env node
 /**
- * Checks the live pages that read the Supabase credentials directly, signed
- * in as somebody who can actually reach them.
+ * Checks the live pages, signed in as somebody who can actually reach them.
  *
- * The public Supabase URL was deleted from the deployment, so any page that
- * read it got `undefined` and crashed — but only when a visitor was actually
- * signed in, because signed-out requests redirect before the code runs. An
- * unauthenticated check sees every route as fine.
+ *   node scripts/verify-signed-in-pages.mjs [baseUrl]
+ *
+ * This exists because of a bug that only showed up signed in. The public
+ * Supabase URL was deleted from the deployment, so any page that still read
+ * it got `undefined` and crashed — but a signed-out request redirects before
+ * the code runs, so an unauthenticated check sees every route as fine. The
+ * staff page was returning a 500 for anybody with the right role, and every
+ * signed-out check said the site was healthy.
+ *
+ * So the check signs in as a real user with an owner role and fetches the
+ * pages that read the credentials directly.
  *
  * The token, the session and the cookie value are never printed.
  */
