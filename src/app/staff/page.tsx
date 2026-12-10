@@ -2,13 +2,14 @@ export const runtime = "edge";
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { supabaseUrl } from "@/lib/supabase/server-keys";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { getOrgBilling, historyCutoff } from "@/lib/billing-server";
 import StaffClient from "./staff-client";
 
 function getServiceClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const url = supabaseUrl()!;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY!;
   return createServiceClient(url, key, {
     auth: { autoRefreshToken: false, persistSession: false },

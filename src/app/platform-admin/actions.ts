@@ -2,10 +2,11 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { createClient as createServerClient } from "@/lib/supabase/server";
+import { supabaseUrl } from "@/lib/supabase/server-keys";
 import { isPlatformAdmin } from "@/lib/platform-admin";
 
 function getServiceClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const url = supabaseUrl()!;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY!;
   return createClient(url, key, {
     auth: { autoRefreshToken: false, persistSession: false },

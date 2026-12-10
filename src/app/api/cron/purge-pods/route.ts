@@ -11,6 +11,7 @@
  */
 
 import { createClient } from "@supabase/supabase-js";
+import { supabaseUrl } from "@/lib/supabase/server-keys";
 import { resolvePlanId, limitsFor } from "@/lib/plans";
 
 export const runtime = "nodejs";
@@ -29,7 +30,7 @@ export async function GET(request: Request) {
     }
   }
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = supabaseUrl();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) {
     return Response.json({ error: "Not configured" }, { status: 500 });

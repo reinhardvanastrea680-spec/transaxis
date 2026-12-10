@@ -159,14 +159,15 @@ test("the Supabase key is never exposed to the browser", () => {
   for (const file of files) {
     const source = readFileSync(file, "utf8");
 
-    // The one file allowed to name the public key variable is the server-only
-    // module that reads it, and only because of the transition fallback.
-    if (file === "src\\lib\\supabase\\keys.ts" || file === "src/lib/supabase/keys.ts") {
-      assert.match(
-        source,
-        /import "server-only"/,
-        "the key module must carry the server-only guard",
-      );
+    // The two modules allowed to name the public key variable are the
+    // accessor that reads it and the guard that fronts it — and only
+    // because of the transition fallback.
+    if (
+      file === "src\\lib\\supabase\\keys.ts" ||
+      file === "src/lib/supabase/keys.ts" ||
+      file === "src\\lib\\supabase\\server-keys.ts" ||
+      file === "src/lib/supabase/server-keys.ts"
+    ) {
       continue;
     }
 
@@ -316,6 +317,53 @@ test("the captcha is checked before the limiter spends its budget", () => {
   }
 });
 
+test("no source file reads the Supabase credentials directly", () => {
+  // The public variables were deleted from the deployment. A file that still
+  // reads one gets `undefined` at runtime and crashes — which is exactly
+  // what happened to the staff page, which read
+  // `process.env.NEXT_PUBLIC_SUPABASE_URL` for its service client.
+  //
+  // Every source file must go through the server-only accessor instead. The
+  // accessor itself is the one place the old names may appear, as a
+  // fallback.
+  // The accessor may name the old variables as a fallback. The guard module
+  // is separate, because the `server-only` package throws outside a React
+  // server context and a plain Node script has to read the accessor.
+  const allowed = new Set([
+    "src/lib/supabase/keys.ts",
+    "src/lib/supabase/server-keys.ts",
+  ]);
+  const offenders: string[] = [];
+
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      walk(join(dir, entry.name));
+    }
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      if (!/\.(ts|tsx)$/.test(entry.name)) continue;
+      const rel = join(dir, entry.name).replace(/\\/g, "/");
+      if (allowed.has(rel)) continue;
+      const source = readFileSync(rel, "utf8");
+      if (
+        source.includes("NEXT_PUBLIC_SUPABASE_URL") ||
+        source.includes("NEXT_PUBLIC_SUPABASE_ANON_KEY")
+      ) {
+        offenders.push(rel);
+      }
+    }
+  };
+
+  walk("src");
+
+  assert.deepEqual(
+    offenders,
+    [],
+    `these files read the deleted public variables: ${offenders.join(", ")}`,
+  );
+});
+
 test("every auth route rate limits and checks the captcha", () => {
   // The limiter lives in one module so there is a single set of budgets.
   const limiter = readFileSync("src/lib/rate-limit.ts", "utf8");
@@ -341,7 +389,12 @@ test("every auth route rate limits and checks the captcha", () => {
 test("the anon key is read from a server-only variable", () => {
   const keys = readFileSync("src/lib/supabase/keys.ts", "utf8");
   assert.match(keys, /SUPABASE_ANON_KEY/);
-  assert.match(keys, /import "server-only"/);
+
+  // The guard is a separate module, because `server-only` throws outside a
+  // React server context and a plain Node script has to read the accessor.
+  const guard = readFileSync("src/lib/supabase/server-keys.ts", "utf8");
+  assert.match(guard, /import "server-only"/);
+  assert.match(guard, /supabaseAnonKey/);
 
   const server = readFileSync("src/lib/supabase/server.ts", "utf8");
   assert.match(server, /supabaseAnonKey/);

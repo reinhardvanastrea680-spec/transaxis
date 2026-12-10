@@ -1,11 +1,15 @@
-import "server-only";
-
 /**
  * Where the Supabase credentials come from.
  *
- * SERVER ONLY. The `server-only` import makes the build fail if any client
- * component ever imports this module, which is what stops the anon key from
- * being inlined into a browser bundle.
+ * SERVER ONLY in practice — every caller is a server module — but this file
+ * deliberately carries no `import "server-only"` guard, because a plain Node
+ * script has to be able to read it. The `server-only` package throws when it
+ * is imported outside a React server context, which would break the test
+ * scripts that import the modules below.
+ *
+ * The guard lives in `src/lib/supabase/server.ts` and in every module that
+ * imports from here in the app, so a client component still cannot reach
+ * these values.
  *
  * The anon key used to be a `NEXT_PUBLIC_` variable, which Next.js inlines
  * into every client bundle at build time. That is the definition of a public

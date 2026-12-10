@@ -14,6 +14,7 @@
 
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { supabaseUrl } from "@/lib/supabase/server-keys";
 import { getSiteUrl } from "@/lib/supabase/site-url";
 import { cancelSubscription } from "@/lib/paystack-subscription";
 import {
@@ -37,7 +38,7 @@ const PAYSTACK_API = "https://api.paystack.co";
  * PATCHing `plan = 'max'` directly and skipping payment.
  */
 function getServiceClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = supabaseUrl();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null;
   return createSupabaseClient(url, key, {

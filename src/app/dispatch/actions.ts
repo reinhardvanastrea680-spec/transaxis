@@ -2,6 +2,7 @@
 
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { supabaseUrl } from "@/lib/supabase/server-keys";
 import { revalidatePath } from "next/cache";
 import { can } from "@/lib/permissions";
 import { checkTransition, transitionRequiresExistingPod } from "@/lib/dispatch-flow";
@@ -9,7 +10,7 @@ import { getOrgBilling, countDispatchesThisMonth } from "@/lib/billing-server";
 import { limitMessage, withinLimit } from "@/lib/plans";
 
 function getServiceClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const url = supabaseUrl()!;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY!;
   return createSupabaseClient(url, key, {
     auth: { autoRefreshToken: false, persistSession: false },

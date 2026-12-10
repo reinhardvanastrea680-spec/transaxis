@@ -1,4 +1,4 @@
-import { supabaseAnonKey, supabaseUrl } from "./keys";
+import { supabaseAnonKey, supabaseUrl } from "./server-keys";
 
 /**
  * Whether Supabase is configured on the server.

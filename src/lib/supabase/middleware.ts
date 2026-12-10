@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { supabaseAnonKey, supabaseUrl } from "./keys";
+import { supabaseAnonKey, supabaseUrl } from "./server-keys";
 
 export async function updateSession(request: NextRequest) {
   const url = supabaseUrl();

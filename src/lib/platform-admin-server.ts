@@ -1,5 +1,6 @@
 import { createClient as createServiceClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { supabaseUrl } from "@/lib/supabase/server-keys";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { isPlatformAdmin } from "./platform-admin";
 import {
@@ -21,7 +22,7 @@ export type PlatformDashboardResult =
   | { status: "not_configured" };
 
 function serviceClient(): SupabaseClient | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = supabaseUrl();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null;
   return createServiceClient(url, key, {

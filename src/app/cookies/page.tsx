@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { CookieSettingsLink } from "@/components/cookie-consent";
 import { supabaseAuthCookieName } from "@/lib/consent";
+import { supabaseUrl } from "@/lib/supabase/server-keys";
 import { pageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = pageMetadata({
@@ -13,7 +14,7 @@ export const metadata: Metadata = pageMetadata({
 
 export default function CookiesPage() {
   const authCookie =
-    supabaseAuthCookieName(process.env.NEXT_PUBLIC_SUPABASE_URL) ??
+    supabaseAuthCookieName(supabaseUrl()) ??
     "sb-<project-ref>-auth-token";
 
   return (
