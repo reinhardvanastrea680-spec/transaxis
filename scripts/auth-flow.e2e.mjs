@@ -12,6 +12,10 @@
  * This drives the app's own routes and checks the session that comes back.
  * It needs a running server and working Supabase credentials, so it is not
  * part of the fast test chain.
+ *
+ * It creates real accounts — that is how the code path is proved — so it
+ * deletes them again at the end. A test that leaves accounts behind turns
+ * the project's user list into a tip of test rubbish.
  */
 
 import fs from "node:fs";
@@ -44,8 +48,36 @@ if (!url || !service) {
   process.exit(1);
 }
 
-/** Cloudflare's documented always-pass token, valid only with a test key. */
+/**
+ * The captcha token the test uses.
+ *
+ * Cloudflare publishes an always-pass test key, and the dummy token
+ * "XXXX.DUMMY.TOKEN.XXXX" is accepted by it. With a real widget that token
+ * is invalid — a real challenge has to be solved in a browser, which this
+ * script cannot do.
+ *
+ * So the captcha is skipped when the server is not using the test key.
+ * `TURNSTILE_TEST_MODE=1` forces the captcha on regardless, for a server
+ * that has the test key configured.
+ */
+const USING_TEST_KEY = (env.TURNSTILE_SECRET_KEY ?? "").startsWith(
+  "1x0000000000000000000000000000000AA",
+);
+const FORCE_CAPTCHA = process.env.TURNSTILE_TEST_MODE === "1";
+
 const CAPTCHA = "XXXX.DUMMY.TOKEN.XXXX";
+
+/**
+ * The token to send, or null to send none.
+ *
+ * Sending no token is what a browser without a solved challenge sends, and
+ * the server refuses it — which is the gate being tested elsewhere in this
+ * script.
+ */
+function captchaToken() {
+  if (FORCE_CAPTCHA) return CAPTCHA;
+  return USING_TEST_KEY ? CAPTCHA : null;
+}
 
 const { createClient } = await import("@supabase/supabase-js");
 const admin = createClient(url, service, {
@@ -73,6 +105,9 @@ async function sessionFrom(res) {
 
 const email = `e2e-${Date.now()}@example.org`;
 
+/** Every address this run creates, so they can be removed afterwards. */
+const created = new Set([email]);
+
 console.log(`\n  account creation against ${app}\n`);
 
 // --- 1. The code path ----------------------------------------------------
@@ -80,7 +115,7 @@ console.log(`\n  account creation against ${app}\n`);
 const otpRes = await fetch(`${app}/api/auth/otp`, {
   method: "POST",
   headers: { "content-type": "application/json" },
-  body: JSON.stringify({ email, turnstileToken: CAPTCHA }),
+  body: JSON.stringify({ email, turnstileToken: captchaToken() }),
 });
 const otpBody = await otpRes.json().catch(() => ({}));
 check(
@@ -105,7 +140,7 @@ check(
 const verifyRes = await fetch(`${app}/api/auth/verify-otp`, {
   method: "POST",
   headers: { "content-type": "application/json" },
-  body: JSON.stringify({ email, code, turnstileToken: CAPTCHA }),
+  body: JSON.stringify({ email, code, turnstileToken: captchaToken() }),
 });
 const verifyBody = await verifyRes.json().catch(() => ({}));
 check(
@@ -126,7 +161,7 @@ check("the session cookie is HttpOnly", /HttpOnly/i.test(codeCookie));
 const wrongRes = await fetch(`${app}/api/auth/verify-otp`, {
   method: "POST",
   headers: { "content-type": "application/json" },
-  body: JSON.stringify({ email, code: "000000", turnstileToken: CAPTCHA }),
+  body: JSON.stringify({ email, code: "000000", turnstileToken: captchaToken() }),
 });
 const wrongBody = await sessionFrom(wrongRes);
 check(
@@ -140,10 +175,11 @@ check(
 // A separate address: a token is single-use, so the one the code path
 // consumed cannot also be exchanged as a link.
 const linkEmail = `${email}-link`;
+created.add(linkEmail);
 await fetch(`${app}/api/auth/otp`, {
   method: "POST",
   headers: { "content-type": "application/json" },
-  body: JSON.stringify({ email: linkEmail, turnstileToken: CAPTCHA }),
+  body: JSON.stringify({ email: linkEmail, turnstileToken: captchaToken() }),
 });
 
 const { data: linkLink, error: linkLinkError } =
@@ -168,16 +204,25 @@ check(
 check("the link's cookie is HttpOnly", /HttpOnly/i.test(linkCookie));
 
 // --- 3. The captcha gate -------------------------------------------------
+//
+// These two must always send NO token, whatever the server is configured
+// with. That is the whole point: the gate refuses a request that has not
+// solved a challenge.
+//
+// A server with no captcha configured refuses the request too, but for a
+// different reason — the captcha is not set up. Both are a refusal, so
+// both are a pass, and the reason is reported so a failure is diagnosable.
 
 const noCaptcha = await fetch(`${app}/api/auth/otp`, {
   method: "POST",
   headers: { "content-type": "application/json" },
   body: JSON.stringify({ email: `${email}-nocaptcha` }),
 });
+const noCaptchaBody = await noCaptcha.json().catch(() => ({}));
 check(
   "a request without a captcha is refused",
   noCaptcha.status === 400,
-  `status ${noCaptcha.status}`,
+  `status ${noCaptcha.status} — ${noCaptchaBody.error ?? "no reason given"}`,
 );
 
 // And the verification route is captcha-gated too, because that is where a
@@ -185,13 +230,59 @@ check(
 const noCaptchaVerify = await fetch(`${app}/api/auth/verify-otp`, {
   method: "POST",
   headers: { "content-type": "application/json" },
-  body: JSON.stringify({ email, code: "12345678" }),
+  body: JSON.stringify({ email, code: "12345678", turnstileToken: null }),
 });
+const noCaptchaVerifyBody = await noCaptchaVerify.json().catch(() => ({}));
 check(
   "verifying a code without a captcha is refused",
   noCaptchaVerify.status === 400,
-  `status ${noCaptchaVerify.status}`,
+  `status ${noCaptchaVerify.status} — ${noCaptchaVerifyBody.error ?? "no reason given"}`,
 );
+
+// --- 4. Clean up ---------------------------------------------------------
+//
+// The accounts created above are real. They are deleted here so the
+// project's user list stays a list of people rather than a tip of test
+// rubbish. The cleanup runs even when the checks failed, because a failed
+// run still created accounts.
+
+async function removeCreated() {
+  let removed = 0;
+
+  for (const address of created) {
+    const { data } = await admin.auth.admin.listUsers({
+      page: 1,
+      perPage: 200,
+    });
+    const user = data?.users?.find(
+      (u) => (u.email ?? "").toLowerCase() === address.toLowerCase(),
+    );
+    if (!user) continue;
+    const { error } = await admin.auth.admin.deleteUser(user.id);
+    if (!error) removed += 1;
+  }
+
+  return removed;
+}
+
+const removed = await removeCreated();
+console.log(`\n  removed ${removed} test account(s)`);
+
+// Read it back: a 200 is not proof the accounts are gone.
+const { data: after } = await admin.auth.admin.listUsers({
+  page: 1,
+  perPage: 200,
+});
+const remaining = (after?.users ?? []).filter((u) =>
+  created.has((u.email ?? "").toLowerCase()),
+).length;
+
+if (remaining) {
+  console.log(`  ${remaining} test account(s) are still there`);
+  failures += 1;
+} else {
+  console.log("  the project has no test accounts left");
+}
 
 if (failures) {
   console.log(`\n  FAILED — ${failures} check(s)\n`);

@@ -36,7 +36,7 @@
     "scan:bundles": "node scripts/scan-client-bundles.mjs",
     "test:turnstile": "node scripts/turnstile.test.ts",
     "check:deploy": "node scripts/check-deploy-readiness.mjs",
-    "test:auth-flow": "node scripts/auth-flow.e2e.mjs"
+    "test:auth-flow": "node scripts/run-auth-flow.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
