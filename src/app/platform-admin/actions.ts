@@ -4,6 +4,10 @@ import { createClient } from "@supabase/supabase-js";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { supabaseUrl } from "@/lib/supabase/server-keys";
 import { isPlatformAdmin } from "@/lib/platform-admin";
+import {
+  clearProfileReferences,
+  deleteOrganisationData,
+} from "@/lib/platform-admin-delete";
 
 function getServiceClient() {
   const url = supabaseUrl()!;
@@ -42,7 +46,14 @@ async function requirePlatformAdmin(): Promise<
 }
 
 export type DeleteResult =
-  | { success: true; deletedAuth: boolean; deletedProfile: boolean; deletedOrgData: string[] }
+  | {
+      success: true;
+      deletedAuth: boolean;
+      deletedProfile: boolean;
+      deletedOrgData: string[];
+      /** Set when something could not be removed, so it is never a silent gap. */
+      warnings: string[];
+    }
   | { success: false; error: string };
 
 export async function deletePlatformAccount(userId: string): Promise<DeleteResult> {
@@ -65,15 +76,12 @@ export async function deletePlatformAccount(userId: string): Promise<DeleteResul
     .maybeSingle();
 
   const orgId = profile?.org_id ?? null;
+  const warnings: string[] = [];
 
-  // Delete auth user (this cascades to profiles via FK)
-  const { error: deleteAuthError } = await service.auth.admin.deleteUser(userId);
-  if (deleteAuthError) {
-    return { success: false, error: deleteAuthError.message };
-  }
-
-  // Clean up organisation data if this was the last owner
-  const deletedOrgData: string[] = [];
+  // Whether this account is the last owner decides whether the organisation
+  // goes with it. It is asked BEFORE anything is deleted, because deleting
+  // the profile removes it from the count.
+  let isLastOwner = false;
   if (orgId && profile?.role === "owner") {
     const { data: otherOwners } = await service
       .from("profiles")
@@ -81,27 +89,35 @@ export async function deletePlatformAccount(userId: string): Promise<DeleteResul
       .eq("org_id", orgId)
       .eq("role", "owner");
 
-    if (!otherOwners || otherOwners.length === 0) {
-      // Last owner - delete the organisation and its data
-      const tables = [
-        "dispatch_pods",
-        "dispatch_items",
-        "dispatches",
-        "stock_movements",
-        "products",
-        "warehouses",
-        "audit_logs",
-        "organizations",
-      ];
+    isLastOwner = !otherOwners || otherOwners.length === 0;
+  }
 
-      for (const table of tables) {
-        const { error } = await service
-          .from(table)
-          .delete()
-          .eq("org_id", orgId);
-        if (!error) deletedOrgData.push(table);
-      }
-    }
+  // The organisation and its records go first, while the profile still
+  // exists to be referenced.
+  //
+  // Doing it in this order matters: the profile is pointed at by dispatches,
+  // audit logs and stock movements with a plain foreign key, so Postgres
+  // refuses to delete the profile while any of those still names it. The
+  // organisation's own rows are removed first, which clears most of those
+  // references, and the rest are cleared explicitly below.
+  const deletedOrgData: string[] = [];
+  if (isLastOwner && orgId) {
+    const outcome = await deleteOrganisationData(service, orgId);
+    deletedOrgData.push(...outcome.cleared);
+    warnings.push(...outcome.errors);
+  }
+
+  // Clear anything still naming this profile, so the profile can go.
+  const references = await clearProfileReferences(service, userId);
+  warnings.push(...references.errors);
+
+  // Now the auth user. Deleting it cascades to the profile row.
+  const { error: deleteAuthError } = await service.auth.admin.deleteUser(userId);
+  if (deleteAuthError) {
+    return {
+      success: false,
+      error: `The account could not be deleted: ${deleteAuthError.message}`,
+    };
   }
 
   return {
@@ -109,6 +125,7 @@ export async function deletePlatformAccount(userId: string): Promise<DeleteResul
     deletedAuth: true,
     deletedProfile: true, // cascaded by FK
     deletedOrgData,
+    warnings,
   };
 }
 

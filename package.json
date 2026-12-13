@@ -16,9 +16,9 @@
     "test:consent": "node scripts/consent.test.ts",
     "test:chatbot": "node scripts/chatbot.test.ts",
     "test:auth-hardening": "node scripts/auth-hardening.test.ts",
-    "test:platform-admin": "node scripts/platform-admin.test.ts && node scripts/platform-admin-shell.test.ts",
+    "test:platform-admin": "node scripts/platform-admin.test.ts && node scripts/platform-admin-shell.test.ts && node scripts/platform-admin-delete.test.ts",
     "test:demo": "node scripts/demo-video.test.ts",
-    "test": "npm run test:stock && npm run test:dispatch && npm run test:password && npm run test:scan && npm run test:barcode && npm run test:plans && npm run test:consent && npm run test:chatbot && npm run test:auth-hardening && npm run test:turnstile && npm run test:platform-admin && npm run test:demo && npm run test:google && npm run test:auth-redirect && npm run test:verify",
+    "test": "npm run test:stock && npm run test:dispatch && npm run test:password && npm run test:scan && npm run test:barcode && npm run test:plans && npm run test:consent && npm run test:chatbot && npm run test:auth-hardening && npm run test:turnstile && npm run test:suspension && npm run test:platform-admin && npm run test:demo && npm run test:google && npm run test:auth-redirect && npm run test:verify",
     "demo:auth": "node scripts/demo/auth.mjs",
     "demo:record": "node scripts/demo/record.mjs",
     "demo:assemble": "node scripts/demo/assemble.mjs",
@@ -37,7 +37,9 @@
     "test:turnstile": "node scripts/turnstile.test.ts",
     "check:deploy": "node scripts/check-deploy-readiness.mjs",
     "test:auth-flow": "node scripts/run-auth-flow.mjs",
-    "verify:pages": "node scripts/verify-signed-in-pages.mjs"
+    "verify:pages": "node scripts/verify-signed-in-pages.mjs",
+    "test:suspension": "node scripts/suspension.test.ts",
+    "probe:delete": "node scripts/probe-platform-delete.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

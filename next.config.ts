@@ -25,7 +25,21 @@ import type { NextConfig } from "next";
  *   - forms cannot post to another origin, so a login form cannot be repointed
  */
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+// The Supabase origin, for the Content-Security-Policy.
+//
+// It used to be read from NEXT_PUBLIC_SUPABASE_URL, but that variable no
+// longer exists — the browser does not talk to Supabase directly any more,
+// which is the whole point of the server-only key. Reading it from the
+// server-only variable keeps the policy correct.
+//
+// The origin is not a secret: it appears in every request the browser makes
+// to Supabase's API, and the browser's own policy needs to name it. The
+// ANON KEY is the secret, and that never appears here.
+//
+// Without this the policy omits Supabase, and the browser silently refuses
+// every proof-of-delivery photo, which is a signed URL on the Supabase
+// origin.
+const SUPABASE_URL = process.env.SUPABASE_URL ?? "";
 let supabaseOrigin = "";
 let supabaseSocket = "";
 try {

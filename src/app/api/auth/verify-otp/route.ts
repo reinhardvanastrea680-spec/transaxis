@@ -9,6 +9,11 @@ import {
   spendLimit,
   tooManyRequests,
 } from "@/lib/auth-server";
+import {
+  isSuspended,
+  SUSPENDED_MESSAGE,
+  type AuthUserLike,
+} from "@/lib/suspension";
 
 export const runtime = "nodejs";
 
@@ -107,6 +112,16 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: "That code is not valid or has expired." },
       { status: 400, headers: limitHeaders(ipOutcome) },
+    );
+  }
+
+  // The one-time code is a way in, so it must honour a suspension just as
+  // the password does.
+  if (isSuspended(data.user as AuthUserLike)) {
+    await supabase.auth.signOut();
+    return NextResponse.json(
+      { error: SUSPENDED_MESSAGE },
+      { status: 403, headers: limitHeaders(ipOutcome) },
     );
   }
 

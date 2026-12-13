@@ -5,6 +5,7 @@ import { getSiteUrl } from "@/lib/supabase/site-url";
 import { NextResponse } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { safeAuthRedirect } from "@/lib/auth-redirect";
+import { isSuspended, type AuthUserLike } from "@/lib/suspension";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
@@ -19,6 +20,20 @@ export async function GET(request: Request) {
   const base = getSiteUrl() ?? origin;
 
   const supabase = await createClient();
+
+  /**
+   * A suspended account must not get a session, however it arrived.
+   *
+   * The magic link is a way in, so it is checked like the password and the
+   * one-time code are. The session is cleared before the refusal, so the
+   * cookie the link just set does not survive.
+   */
+  async function refuseIfSuspended(): Promise<NextResponse | null> {
+    const { data } = await supabase.auth.getUser();
+    if (!isSuspended(data.user as AuthUserLike)) return null;
+    await supabase.auth.signOut();
+    return NextResponse.redirect(`${base}/login?error=auth_callback_failed`);
+  }
 
   /**
    * A verified recovery lands on the reset page carrying `recovered=1`.
@@ -40,12 +55,20 @@ export async function GET(request: Request) {
       type: otpType as EmailOtpType,
       token_hash: tokenHash,
     });
-    if (!error) return NextResponse.redirect(`${base}${target}`);
+    if (!error) {
+      const refused = await refuseIfSuspended();
+      if (refused) return refused;
+      return NextResponse.redirect(`${base}${target}`);
+    }
   }
 
   if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(`${base}${target}`);
+    if (!error) {
+      const refused = await refuseIfSuspended();
+      if (refused) return refused;
+      return NextResponse.redirect(`${base}${target}`);
+    }
   }
 
   // A failed recovery exchange should land on the reset page, which explains

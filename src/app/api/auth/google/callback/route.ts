@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getSiteUrl } from "@/lib/supabase/site-url";
 import { safeAuthRedirect } from "@/lib/auth-redirect";
+import { isSuspended, type AuthUserLike } from "@/lib/suspension";
 import {
   GOOGLE_TOKEN_ENDPOINT,
   NONCE_COOKIE,
@@ -77,6 +78,13 @@ export async function GET(request: NextRequest) {
   });
 
   if (error) return fail("google_signin");
+
+  // A suspended account must not get a session, however it arrived.
+  const { data: signedIn } = await supabase.auth.getUser();
+  if (isSuspended(signedIn.user as AuthUserLike)) {
+    await supabase.auth.signOut();
+    return fail("google_signin");
+  }
 
   const response = NextResponse.redirect(`${base}${next}`);
   response.cookies.delete(STATE_COOKIE);

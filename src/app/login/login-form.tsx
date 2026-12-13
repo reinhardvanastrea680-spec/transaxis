@@ -13,6 +13,22 @@ import { Reveal } from "@/components/ui/reveal";
 type Mode = "signin" | "signup";
 
 /**
+ * The label above the captcha.
+ *
+ * The widget is a small grey box. Without a word of explanation it reads as
+ * a broken control rather than a check that is being made, and a visitor
+ * waits for something to happen that never looks like it will.
+ */
+function CaptchaLabel() {
+  return (
+    <p className="text-xs text-ink-muted">
+      Checking that you are human. This is automatic — there is nothing to
+      click.
+    </p>
+  );
+}
+
+/**
  * Sign-in and account creation.
  *
  * Everything here goes through our own routes rather than to Supabase
@@ -217,7 +233,9 @@ export function LoginForm({
                   </div>
                 )}
 
+                <CaptchaLabel />
                 <Turnstile
+                  id="signin"
                   siteKey={siteKey}
                   action="login"
                   onToken={setToken}
@@ -259,7 +277,9 @@ export function LoginForm({
                   </div>
                 )}
 
+                <CaptchaLabel />
                 <Turnstile
+                  id="signup-request"
                   siteKey={siteKey}
                   action="signup"
                   onToken={setToken}
@@ -311,7 +331,9 @@ export function LoginForm({
                 {/* A fresh captcha for this step: the one solved to request
                     the code was spent by that request, and the token only
                     works once. */}
+                <CaptchaLabel />
                 <Turnstile
+                  id="signup-confirm"
                   siteKey={siteKey}
                   action="signup"
                   onToken={setToken}

@@ -12,6 +12,11 @@ import {
   spendLimit,
   tooManyRequests,
 } from "@/lib/auth-server";
+import {
+  isSuspended,
+  SUSPENDED_MESSAGE,
+  type AuthUserLike,
+} from "@/lib/suspension";
 
 export const runtime = "nodejs";
 
@@ -113,6 +118,17 @@ export async function POST(request: Request) {
   authLimiter.reset(`signin:account:${accountKey(email)}`);
 
   const user = await currentUser();
+
+  // A suspended account must not get a session, even though the password was
+  // right. The session is cleared here so the cookie the sign-in just set
+  // does not survive the refusal.
+  if (isSuspended(user as AuthUserLike)) {
+    await supabase.auth.signOut();
+    return NextResponse.json(
+      { error: SUSPENDED_MESSAGE },
+      { status: 403, headers: limitHeaders(ipOutcome) },
+    );
+  }
 
   return NextResponse.json(
     { success: true, email: user?.email ?? email },

@@ -65,3 +65,40 @@ Queries paginate through organisations, profiles, warehouses, billing events, an
 ## CSV handling
 
 Exports contain personal and business information and are generated only in the allowlisted administrator's browser. Store them securely and share them only with the authorised partner.
+
+## Deleting an account or an organisation
+
+Deleting from the platform admin **does** remove the rows from the database.
+It is not a soft delete and nothing is left behind.
+
+What goes, in this order:
+
+| Step | What happens |
+|---|---|
+| 1 | The organisation's rows are removed: warehouses, products, stock movements, dispatches, dispatch line items, proof-of-delivery photos, vehicles and audit logs. |
+| 2 | The rows that name the deleted person — a dispatch's driver, its creator, an audit log's actor, a stock movement's performer — are set to null. The history stays; it just no longer names somebody who has no account. |
+| 3 | The account is deleted, which cascades to its profile row. |
+
+Two details that are easy to get wrong, and were:
+
+- **The order matters.** `dispatch_items` holds its product with `on delete
+  restrict`, so the line items must go before the products. And the
+  organisation row goes last, because deleting it cascades to everything
+  still holding rows.
+- **`product_stock` is a view, not a table.** It is a summary over
+  `products` and `stock_movements`. Postgres refuses to write to a view, so
+  it is not in the delete list — it goes on its own when the tables behind
+  it are deleted.
+
+The organisation is removed when the deleted account was its **last owner**.
+If other people still belong to it, the organisation and its records stay,
+because removing them would leave those people without a workspace.
+
+To check this against the real database — it creates a throwaway organisation
+with a row in every table, runs the delete, and confirms nothing is left:
+
+```bash
+npm run probe:delete
+```
+
+It only ever touches the rows it created, and it removes them afterwards.

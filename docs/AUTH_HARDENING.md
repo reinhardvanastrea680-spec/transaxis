@@ -85,20 +85,22 @@ The token is verified on the server against Cloudflare before an auth request
 does any work. The action is checked as well, so a token solved on the sign-up
 widget cannot be replayed against the sign-in endpoint.
 
-### The captcha may solve itself
+### The captcha is always visible
 
-The widget is in **managed** mode, which is Cloudflare's recommended default.
-It runs quiet checks in the background and hands back a token when the visitor
-looks like a person — so most people never click anything. The "Verify you
-are human" box appears and clears on its own, and that is the captcha
-working, not failing.
+The widget is in **non-interactive** mode, not managed.
 
-A checkbox is only shown when Cloudflare is unsure. If a visitor does see a
-box and it does not clear, that is a real challenge and it needs a click.
+Managed mode decides on its own whether a visitor needs to do anything, and
+for most of them it decides they do not — so the widget clears itself and
+nobody ever sees a check. The complaint that followed was that the captcha
+"did not appear".
 
-The proof that the token was issued and accepted is in the request: the
-server refuses a sign-up that arrives without one, so a form that submits is
-a form whose captcha was solved.
+Non-interactive always shows the widget and always runs the challenge. The
+visitor sees the verification happening, and there is nothing to click: no
+image puzzles, no friction. The token is still verified on the server before
+any authentication request does any work.
+
+The form also carries a line of text above the widget. An unexplained grey
+box reads as a broken control rather than a check that is being made.
 
 ### The captcha is checked before the rate limit
 

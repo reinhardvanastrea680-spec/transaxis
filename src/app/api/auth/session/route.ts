@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
 import { currentUser, readOwnProfile } from "@/lib/auth-server";
+import { createClient } from "@/lib/supabase/server";
+import {
+  isSuspended,
+  type AuthUserLike,
+} from "@/lib/suspension";
 
 export const runtime = "nodejs";
 
@@ -18,6 +23,18 @@ export async function GET() {
   const user = await currentUser();
 
   if (!user) {
+    return NextResponse.json(
+      { authenticated: false, email: null, role: null, orgId: null },
+      { headers: { "cache-control": "no-store" } },
+    );
+  }
+
+  // A suspension takes effect straight away, not at the next sign-in. A
+  // person who was signed in when the suspension was applied must not stay
+  // signed in.
+  if (isSuspended(user as AuthUserLike)) {
+    const supabase = await createClient();
+    await supabase.auth.signOut();
     return NextResponse.json(
       { authenticated: false, email: null, role: null, orgId: null },
       { headers: { "cache-control": "no-store" } },

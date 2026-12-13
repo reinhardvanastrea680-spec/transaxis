@@ -50,6 +50,15 @@ const ALLOWED_HOSTNAMES = {
 
 const WIDGET_NAME = "Transaxis sign-in and sign-up";
 
+/**
+ * The widget mode.
+ *
+ * Not "managed": managed mode solves itself silently for most visitors, so
+ * the check is invisible and the site looks unprotected. Non-interactive
+ * always shows the widget, so the visitor sees the verification running.
+ */
+const WIDGET_MODE = "non-interactive";
+
 function loadEnv(file = ".env.local") {
   if (!fs.existsSync(file)) return {};
   const out = {};
@@ -187,7 +196,18 @@ if (!widget) {
       {
         name: WIDGET_NAME,
         domains: DOMAINS,
-        mode: "managed",
+        // NOT "managed".
+        //
+        // Managed mode decides on its own whether a visitor needs to do
+        // anything, and for most of them it decides they do not — so the
+        // widget clears itself and nobody ever sees a check. The complaint
+        // that followed was that the captcha "did not appear".
+        //
+        // Non-interactive always shows the widget and always runs the
+        // challenge; the visitor sees the verification happen. It never asks
+        // them to click a box, which is the point — no image puzzles, no
+        // friction, and the protection is still enforced server-side.
+        mode: WIDGET_MODE,
       },
     );
     console.log(`  widget      created`);
@@ -200,14 +220,17 @@ if (!widget) {
   const missing = DOMAINS.filter(
     (d) => !(widget.domains ?? []).includes(d),
   );
-  if (missing.length) {
+  // The mode is corrected too, not only the domains: a widget created in
+  // managed mode stays managed until something changes it.
+  const modeIsWrong = widget.mode !== WIDGET_MODE;
+  if (missing.length || modeIsWrong) {
     const updated = await api(
       "PUT",
       `/accounts/${resolvedAccountId}/challenges/widgets/${widget.sitekey}`,
       {
         name: widget.name,
         domains: [...(widget.domains ?? []), ...missing],
-        mode: widget.mode,
+        mode: WIDGET_MODE,
       },
     ).catch(() => null);
     if (updated) widget = updated;
