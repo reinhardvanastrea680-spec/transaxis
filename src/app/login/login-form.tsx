@@ -170,9 +170,9 @@ export function LoginForm({
   }
 
   return (
-    <main className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-5 py-12 sm:px-6">
+    <main className="page-height page-centre page-tight px-5 py-12 sm:px-6">
       <div className="w-full max-w-md">
-        <Reveal className="mb-8 text-center">
+        <Reveal className="page-tight-heading mb-8 text-center">
           <span className="mx-auto flex size-11 items-center justify-center rounded-control bg-brand text-white">
             {mode === "signin" ? (
               <Boxes size={20} strokeWidth={1.75} aria-hidden="true" />
@@ -180,7 +180,7 @@ export function LoginForm({
               <MailCheck size={20} strokeWidth={1.75} aria-hidden="true" />
             )}
           </span>
-          <h1 className="mt-5 text-2xl font-semibold tracking-[-0.02em] text-ink">
+          <h1 className="page-tight-title mt-5 text-2xl font-semibold tracking-[-0.02em] text-ink">
             {mode === "signin" ? "Welcome back" : "Create your account"}
           </h1>
           <p className="mt-2 text-sm text-ink-muted">

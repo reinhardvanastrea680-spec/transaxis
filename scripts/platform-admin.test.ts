@@ -87,6 +87,27 @@ test("builds founder metrics, subscription dates, and warehouse details from rea
   assert.equal(unassigned?.emailConfirmed, false);
 });
 
+test("judges every organisation against the dashboard's own moment, not the wall clock", () => {
+  // This is the trap: `resolvePlanId` used to read the wall clock while the
+  // dashboard had its own `now`, so the two disagreed. The fixture below has
+  // a trial that ends on 2026-12-15 and a dashboard dated 2026-12-04, and it
+  // counted as a trial. Once the wall clock passed 2026-12-15 the same
+  // fixture reported no trial and a third of the revenue — the test only
+  // failed from that day onwards, and the dashboard disagreed with itself
+  // about which organisations were on a trial.
+  const result = buildPlatformDashboard({
+    now: new Date("2026-12-04T12:00:00.000Z"),
+    organizations: [
+      { id: "org-trial", name: "Trial", created_at: "2026-12-01T00:00:00.000Z", plan: "trial", trial_ends_at: "2026-12-15T00:00:00.000Z", plan_renews_at: null, billing_cycle: null },
+    ],
+    profiles: [], authUsers: [], warehouses: [], billingEvents: [],
+  });
+
+  assert.equal(result.metrics.trials, 1);
+  assert.equal(result.organizations[0]?.currentPlan, "trial");
+  assert.equal(result.organizations[0]?.status, "trial");
+});
+
 test("does not estimate revenue from expired plans or invent missing payment history", () => {
   const result = buildPlatformDashboard({
     now: new Date("2026-12-04T12:00:00.000Z"),

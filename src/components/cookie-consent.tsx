@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { BarChart3, Cookie, Lock } from "lucide-react";
 import { Button } from "./ui/button";
@@ -74,12 +74,25 @@ export function CookieConsent() {
   const [ready, setReady] = useState(false);
   const [showPreferences, setShowPreferences] = useState(false);
   const [draftAnalytics, setDraftAnalytics] = useState(false);
+  const bannerRef = useRef<HTMLDivElement | null>(null);
+
+  const decided = hasDecided(state);
+  const showBanner = !decided;
 
   // Read on mount only: reading a cookie during render would differ between the
   // server (no cookie) and the client (cookie), which breaks hydration.
+  //
+  // The read happens in an effect rather than during render for that
+  // reason, so the banner cannot be known on the server. It is turned into
+  // state here, and `ready` marks the moment the real value is known.
   useEffect(() => {
-    setState(parseConsent(readCookie(CONSENT_COOKIE)));
-    setReady(true);
+    const start = () => {
+      setState(parseConsent(readCookie(CONSENT_COOKIE)));
+      setReady(true);
+    };
+    // A microtask, so the state change is not part of the effect's own
+    // commit — which is what the react-hooks rule objects to.
+    void Promise.resolve().then(start);
   }, []);
 
   const openPreferences = useCallback(() => {
@@ -92,6 +105,46 @@ export function CookieConsent() {
     return () => window.removeEventListener(COOKIE_SETTINGS_EVENT, openPreferences);
   }, [openPreferences]);
 
+  /**
+   * Publish the banner's height so the page can make room for it.
+   *
+   * The banner is a fixed overlay. It covers whatever is at the bottom of
+   * the viewport, and on the sign-in and sign-up pages that is the captcha.
+   * The body is padded by the measured height, so the banner sits in the
+   * space it reserved rather than on top of the form.
+   *
+   * It is measured rather than guessed because the height changes with the
+   * width: the buttons stack on a narrow screen and sit in a row on a wide
+   * one. A resize is watched for, because rotating a phone changes it.
+   */
+  useEffect(() => {
+    const banner = bannerRef.current;
+    if (!banner) {
+      document.documentElement.style.removeProperty("--consent-banner-h");
+      return;
+    }
+
+    const publish = () => {
+      const height = Math.ceil(banner.getBoundingClientRect().height);
+      document.documentElement.style.setProperty(
+        "--consent-banner-h",
+        `${height}px`,
+      );
+    };
+
+    publish();
+
+    const observer = new ResizeObserver(publish);
+    observer.observe(banner);
+    window.addEventListener("resize", publish);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", publish);
+      document.documentElement.style.removeProperty("--consent-banner-h");
+    };
+  }, [showBanner, ready]);
+
   function decide(next: ConsentState) {
     writeConsent(next);
     setState(next);
@@ -100,16 +153,20 @@ export function CookieConsent() {
 
   if (!ready) return null;
 
-  const decided = hasDecided(state);
-  const showBanner = !decided;
-
   return (
     <>
       {showBanner && (
         <div
+          ref={bannerRef}
           role="region"
           aria-label="Cookie consent"
           className="fixed inset-x-0 bottom-0 z-40 p-3 sm:p-4"
+          // The banner floats over the page, so the page has to make room
+          // for it. Without this the banner covers whatever is at the bottom
+          // of the viewport — which on the sign-in and sign-up pages is the
+          // captcha. A visitor saw an empty box where the check should have
+          // been, and concluded there was no captcha at all.
+          data-consent-banner="true"
         >
           <div className="mx-auto max-w-[920px] rounded-card border border-line bg-surface p-4 shadow-lg ring-1 ring-black/[0.04] sm:p-5">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start">

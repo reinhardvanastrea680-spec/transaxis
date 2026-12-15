@@ -32,7 +32,7 @@ export default async function LoginPage({
 }) {
   if (!isSupabaseConfigured()) {
     return (
-      <main className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-6 py-12">
+      <main className="page-height page-centre px-6 py-12">
         <div className="w-full max-w-md rounded-card border border-warn/30 bg-warn-soft p-8 text-center">
           <h1 className="text-xl font-semibold tracking-[-0.01em] text-ink">
             Setup required

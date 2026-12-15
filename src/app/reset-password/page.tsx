@@ -48,7 +48,7 @@ export default async function ResetPasswordPage({
   // requested it. Say so plainly and point at the way out.
   if (!user || !fromRecoveryLink) {
     return (
-      <main className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-5 py-12 sm:px-6">
+      <main className="flex page-height items-center justify-center px-5 py-12 sm:px-6">
         {/* Implicit-flow links arrive as a fragment, which the server cannot
             read. This upgrades them to a session before the panel is trusted. */}
         <RecoveryLinkHandler />

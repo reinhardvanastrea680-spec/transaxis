@@ -240,11 +240,25 @@ export type OrgBillingRow = {
  * grandfathered accounts and manually-comped accounts are represented. An
  * expired demo falls back to `free` rather than locking the door.
  */
-export function resolvePlanId(org: OrgBillingRow | null | undefined): PlanId {
+/**
+ * The plan an organisation is on right now.
+ *
+ * `at` is the moment to judge the expiry against, and it defaults to the
+ * wall clock. It is a parameter because a caller that is building a report
+ * for a given moment — the platform dashboard, for instance — must judge
+ * every organisation against that same moment. Reading the clock inside the
+ * function made the report depend on when it happened to be run: the
+ * dashboard's own "now" said a trial was live, and this said it had expired,
+ * and which one won changed with the date.
+ */
+export function resolvePlanId(
+  org: OrgBillingRow | null | undefined,
+  at: Date | number = Date.now(),
+): PlanId {
   if (!org) return "free";
 
   const plan = (org.plan ?? "free") as PlanId;
-  const now = Date.now();
+  const now = typeof at === "number" ? at : at.getTime();
 
   if (isPaidPlan(plan)) {
     if (!org.plan_renews_at) return plan;

@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from "react";
 
+import { useClearOfBottomOverlay } from "@/lib/use-clear-of-bottom-overlay";
+
 /**
  * Cloudflare Turnstile.
  *
@@ -72,6 +74,11 @@ type Props = {
 export function Turnstile({ siteKey, action, onToken, id }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
+
+  // The cookie banner is a fixed bar at the bottom of the viewport, and on
+  // a short screen it lands on top of this widget. The widget is there and
+  // working; it is simply hidden. This brings it into view.
+  useClearOfBottomOverlay(containerRef);
 
   useEffect(() => {
     if (!siteKey) return;

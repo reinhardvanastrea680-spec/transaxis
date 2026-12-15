@@ -169,7 +169,9 @@ export function buildPlatformDashboard(args: {
 
   const organizations: PlatformOrganization[] = args.organizations.map((row) => {
     const storedPlan = planId(row.plan);
-    const currentPlan = resolvePlanId(row);
+    // Judged against the dashboard's own "now", not the wall clock, so the
+    // plan, the status and the 30-day window all describe the same moment.
+    const currentPlan = resolvePlanId(row, now);
     const billingCycle = cycle(row.billing_cycle);
     const events = args.billingEvents
       .filter((event) => event.org_id === row.id)

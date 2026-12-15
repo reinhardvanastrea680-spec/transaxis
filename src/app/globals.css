@@ -118,6 +118,85 @@ body {
 *, *::before, *::after { box-sizing: border-box; }
 img, video, svg, canvas, iframe { max-width: 100%; height: auto; }
 
+/* ---------------------------------------------------------------------------
+   Room for the cookie banner.
+
+   The banner is a fixed overlay at the bottom of the viewport, so it sits on
+   top of whatever is there. On the sign-in and sign-up pages what is there is
+   the captcha — the last thing before the submit button — and a visitor saw
+   an empty space where the check should have been, and concluded the site had
+   no captcha.
+
+   The banner's height is measured and published as a custom property, and
+   the body is given that much padding. It is measured rather than guessed
+   because the banner is a different height at different widths: it stacks
+   its buttons on a narrow screen and lays them out in a row on a wide one.
+
+   `--consent-banner-h` is only set while the banner is on screen, so the
+   padding disappears the moment a choice is made.
+--------------------------------------------------------------------------- */
+body {
+  padding-bottom: var(--consent-banner-h, 0px);
+}
+
+/* The height a full-height page can actually use.
+
+   A page that centres its content against the whole viewport puts the
+   content in the middle of the screen, which puts its bottom edge — on the
+   sign-in page, the captcha — underneath the banner. Subtracting the space
+   the banner takes centres the content in the part of the screen the
+   visitor can actually see. */
+.page-height {
+  min-height: calc(100vh - 4rem - var(--consent-banner-h, 0px));
+}
+
+/* Centre the content when there is room for it, and start it at the top
+   when there is not.
+
+   `align-items: center` on a flex container centres the content even when
+   the content is taller than the container, and the overflow spills off
+   BOTH ends — the top of the page and the bottom of the card. On the
+   sign-in page that hides the captcha. `margin: auto` on the child centres
+   it only when there is space to spare, and otherwise leaves it at the
+   start, so the page simply scrolls. */
+.page-centre {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.page-centre > * {
+  margin-block: auto;
+}
+
+/* A short window.
+ *
+ * A laptop with the developer tools open is wide and short — 1366x560 is
+ * ordinary. The sign-up form is about 780px tall, so on a short screen the
+ * captcha — the last thing before the submit button — sits below the fold
+ * and under the cookie banner, and the visitor has to scroll to find it.
+ *
+ * The space above the form is what has to give: the padding, the gap under
+ * the heading and the heading's own top margin. It is tightened here
+ * because a short window is exactly when the space is worth less than
+ * having the captcha in view. A WIDTH breakpoint cannot do this — the
+ * problem is the height, not the width. */
+@media (max-height: 860px) {
+  .page-tight {
+    padding-top: 1.5rem;
+    padding-bottom: 1.5rem;
+  }
+
+  .page-tight-heading {
+    margin-bottom: 1.25rem;
+  }
+
+  .page-tight-title {
+    margin-top: 0.75rem;
+  }
+}
+
+
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--brand) 40%, transparent);
   outline-offset: 2px;

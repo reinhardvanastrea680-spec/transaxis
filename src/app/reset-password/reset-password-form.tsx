@@ -49,7 +49,7 @@ export default function ResetPasswordForm({ email }: { email: string }) {
   }
 
   return (
-    <main className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-5 py-12 sm:px-6">
+    <main className="page-height page-centre px-5 py-12 sm:px-6">
       <div className="w-full max-w-md">
         <Reveal className="mb-8 text-center">
           <span className="mx-auto flex size-11 items-center justify-center rounded-control bg-brand text-white">

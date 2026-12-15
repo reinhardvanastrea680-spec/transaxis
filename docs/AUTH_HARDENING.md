@@ -102,6 +102,69 @@ any authentication request does any work.
 The form also carries a line of text above the widget. An unexplained grey
 box reads as a broken control rather than a check that is being made.
 
+### The cookie banner was covering the captcha
+
+The widget was rendering correctly all along — it was simply **hidden behind
+the cookie banner**.
+
+The banner is a fixed bar at the bottom of the viewport, so it sits on top of
+whatever is there. The captcha is the last thing before the submit button,
+so it lands exactly where the banner is. Measured on a 1366x560 window — a
+laptop with the developer tools open, which is an ordinary size:
+
+| window | captcha under the banner |
+| --- | --- |
+| 1280 x 900 | 0 px |
+| 1280 x 700 | 43 px |
+| 1280 x 620 | 71 px (the whole widget) |
+| 1366 x 560 | 26 px |
+
+A visitor saw an empty space where the check should have been, and concluded
+there was no captcha. The console errors they pasted came from **inside
+Cloudflare's own challenge frame** — the WebGPU warnings and the font
+warning are Cloudflare's code running in a sandboxed iframe, not ours. The
+app never calls `navigator.gpu` at all.
+
+Three things now stop it happening, and all three are needed:
+
+1. **The banner's height is measured and published.** `cookie-consent.tsx`
+   measures itself with a `ResizeObserver` and writes the height to
+   `--consent-banner-h`. The body is padded by that much, so the page has
+   room to scroll the form clear. It is measured rather than guessed because
+   the banner is 138 px tall on a wide screen and 270 px on a phone, where
+   its buttons stack.
+
+2. **The page centres against the space the banner leaves.** `.page-height`
+   subtracts the banner's height from the viewport, and `.page-centre` uses
+   `margin: auto` rather than `align-items: center` — the latter spills the
+   overflow off **both** ends of a flex container, so the top of the page
+   and the bottom of the card both go missing.
+
+3. **The widget brings itself into view.** `useClearOfBottomOverlay`
+   measures whether anything is actually under the widget and scrolls if it
+   is. It clears the **submit button** too, not just the captcha: a captcha
+   the visitor can see but a button they cannot press is still a broken
+   form.
+
+Verified in a real browser at 1920x1080, 1366x560, 1280x900, 1280x700,
+1280x620, 768x1024 and 390x844 — captcha overlap 0 px and submit overlap
+0 px at every one.
+
+`npm run test:captcha-visibility` checks the arrangement in the source, so
+the three parts cannot be quietly undone.
+
+### "Unable to connect to website" on 127.0.0.1
+
+That is Cloudflare rejecting the **hostname**, not a fault in the app: the
+widget only runs on the hostnames listed against it in the Cloudflare
+dashboard. The widget has `localhost`, `transaxis.com.ng` and
+`www.transaxis.com.ng` — so `http://localhost:3000` works and
+`http://127.0.0.1:3000` does not.
+
+Use `localhost` locally. Adding `127.0.0.1` means editing the widget in the
+Cloudflare dashboard (Turnstile → the widget → Hostname management), and it
+needs an API token.
+
 ### The captcha is checked before the rate limit
 
 The order matters. If the limiter spent its budget first, a bot that could
@@ -203,6 +266,7 @@ Two more checks cover the same ground:
 
 ```bash
 npm run test:turnstile       # exercises the captcha against Cloudflare
+npm run test:captcha-visibility   # the captcha cannot be hidden again
 npm run build && npm run scan:bundles   # proves the key is not in a browser bundle
 ```
 
