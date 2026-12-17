@@ -28,5 +28,11 @@ export default async function PlatformAdminPage() {
     );
   }
 
-  return <PlatformAdminDashboard data={result.data} adminEmail={result.adminEmail} />;
+  return (
+    <PlatformAdminDashboard
+      data={result.data}
+      revenue={result.revenue}
+      adminEmail={result.adminEmail}
+    />
+  );
 }

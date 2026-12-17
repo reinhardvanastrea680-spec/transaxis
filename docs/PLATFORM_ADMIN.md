@@ -143,3 +143,86 @@ the order of the deletes:
 ```bash
 npm run test:organisation-delete
 ```
+
+
+## Revenue
+
+The **Revenue** tab reports what the platform has actually been paid, and
+where the money came from. It is read from the billing audit trail, which
+is the only record of what was paid — there is no subscriptions table.
+
+### What is in the tab
+
+- **Revenue collected** — the total that actually arrived, in kobo, with
+  the count of payments and of organisations that paid.
+- **New subscriptions** — the first payment from an organisation. A later
+  payment from the same organisation is a **renewal**, and a renewal that
+  changes the plan is marked as a plan change as well.
+- **Estimated MRR** — what the current plans would bring in each month,
+  normalised across the billing cycles. This is **not** collected revenue,
+  and the panel says so.
+- **Subscriptions ended** — a subscription that stopped without renewing.
+- **Revenue collected by month** — a column chart of the money that arrived
+  in each month, with the new subscriptions and the renewals counted
+  separately under each bar.
+- **Revenue by plan** — a ring chart of the split between Standard, Pro and
+  Max, with the payment count and the number of organisations for each.
+- **Accounts and organisations by plan** — a bar chart of the head count on
+  each plan, so it can be read against the revenue chart.
+- **Payment report** — every payment: the organisation, the date, the plan,
+  the cycle, the amount, whether it was a new subscription or a renewal,
+  and the Paystack reference. It exports to CSV.
+
+### Where the numbers come from
+
+| Figure | Source |
+| --- | --- |
+| Revenue collected | `billing.payment_succeeded` rows in `audit_logs` |
+| New subscription / renewal | The order of an organisation's payment rows |
+| Estimated MRR | The current plan and cycle of each organisation |
+| Subscriptions ended | `billing.subscription_ended` rows in `audit_logs` |
+| Accounts and organisations | `profiles` and `organizations` |
+
+### The amount of a payment
+
+A payment row carries the plan and the cycle. The amount comes from the
+recorded `amount` when the row has one, and from the price table when it
+does not — the price table is what the checkout charges, so it is the truth
+about what that plan cost rather than a guess. The report says which it
+used for each payment: a row with no amount is marked *from the price
+table*.
+
+A payment whose amount does not match the price is **shown as it was
+received** and flagged, not quietly corrected. A recorded amount of zero
+is a real payment that collected nothing — a fully discounted voucher, for
+instance — and is not replaced with the list price.
+
+### Test transactions are not revenue
+
+The checks that exercise the checkout write their rows into the same
+billing trail, so the trail can hold transactions that were never real
+money. A reference carrying the word `test` marks one of them. Those rows
+are left out of every total and out of the charts, and the panel says how
+many were left out and what they would have been worth.
+
+When this was built there were two such rows in the live trail. They were
+worth ₦70,000 between them, and a figure that included them would have
+said ₦340,000 when the money that arrived was ₦270,000.
+
+### The charts are plain SVG
+
+There is no charting library. The panel is the only place that needs a
+chart, so a dependency would weigh the whole bundle for one page; the
+charts read the CSS variables the rest of the app uses, so they follow the
+theme without a second palette; and the data is a handful of bars and
+slices, which is not what the libraries are for.
+
+### Checking it
+
+```bash
+npm run test:revenue     # the rules the report follows
+```
+
+The tests cover where the amount came from, what counts as a renewal, that
+a payment disagreeing with the price is flagged rather than corrected, and
+that a test transaction is left out of the totals and reported.

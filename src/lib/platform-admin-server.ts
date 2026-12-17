@@ -12,11 +12,22 @@ import {
   type PlatformProfileRow,
   type PlatformWarehouseRow,
 } from "./platform-admin-data";
+import {
+  buildRevenueReport,
+  type RevenueOrgNameRow,
+  type RevenuePaymentRow,
+  type RevenueReport,
+} from "./platform-revenue";
 
 const PAGE_SIZE = 1_000;
 
 export type PlatformDashboardResult =
-  | { status: "ready"; data: PlatformDashboardData; adminEmail: string }
+  | {
+      status: "ready";
+      data: PlatformDashboardData;
+      revenue: RevenueReport;
+      adminEmail: string;
+    }
   | { status: "unauthenticated" }
   | { status: "forbidden" }
   | { status: "not_configured" };
@@ -115,7 +126,13 @@ export async function getPlatformDashboard(): Promise<PlatformDashboardResult> {
       const { data, error } = await service
         .from("audit_logs")
         .select("org_id, action, metadata, created_at")
-        .in("action", ["billing.payment_succeeded", "billing.downgraded_to_free"])
+        .in("action", [
+          "billing.payment_succeeded",
+          "billing.downgraded_to_free",
+          // The revenue report counts a subscription that ended as churn,
+          // so the event has to be read too.
+          "billing.subscription_ended",
+        ])
         .order("created_at", { ascending: false })
         .range(from, to);
       return { data: data as PlatformBillingEventRow[] | null, error };
@@ -123,9 +140,32 @@ export async function getPlatformDashboard(): Promise<PlatformDashboardResult> {
     allAuthUsers(service),
   ]);
 
+  // The revenue report needs the organisation's name and size to attribute
+  // a payment to it, so the team sizes are counted from the profiles that
+  // were already fetched.
+  const teamSizeByOrg = new Map<string, number>();
+  for (const profile of profiles) {
+    if (!profile.org_id) continue;
+    teamSizeByOrg.set(profile.org_id, (teamSizeByOrg.get(profile.org_id) ?? 0) + 1);
+  }
+
+  const revenueOrgs: RevenueOrgNameRow[] = organizations.map((org) => ({
+    id: org.id,
+    name: org.name,
+    plan: org.plan,
+    billing_cycle: org.billing_cycle,
+    team_size: teamSizeByOrg.get(org.id) ?? 0,
+  }));
+
+  const revenue = buildRevenueReport({
+    events: billingEvents as RevenuePaymentRow[],
+    organizations: revenueOrgs,
+  });
+
   return {
     status: "ready",
     adminEmail: user.email ?? "Platform administrator",
+    revenue,
     data: buildPlatformDashboard({
       organizations,
       profiles,

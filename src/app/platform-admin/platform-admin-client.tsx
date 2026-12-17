@@ -16,7 +16,13 @@ import {
   Users,
   Warehouse,
 } from "lucide-react";
-import { PLAN_META, formatNaira, planLabel, type PlanId } from "@/lib/plans";
+import {
+  CYCLE_LABELS,
+  PLAN_META,
+  formatNaira,
+  planLabel,
+  type PlanId,
+} from "@/lib/plans";
 import type {
   PlatformDashboardData,
   PlatformOrganization,
@@ -27,11 +33,18 @@ import {
   previewOrganisationDelete,
   suspendPlatformAccount,
 } from "./actions";
+import {
+  PlanHeadcountChart,
+  RevenueByMonthChart,
+  RevenueByPlanChart,
+} from "./revenue-charts";
+import type { RevenueReport } from "@/lib/platform-revenue";
 
-type Tab = "overview" | "organizations" | "users" | "warehouses";
+type Tab = "overview" | "revenue" | "organizations" | "users" | "warehouses";
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "overview", label: "Overview" },
+  { id: "revenue", label: "Revenue" },
   { id: "organizations", label: "Organisations" },
   { id: "users", label: "People" },
   { id: "warehouses", label: "Warehouses" },
@@ -137,8 +150,9 @@ function ConfirmDialog({
   );
 }
 
-export function PlatformAdminDashboard({ data, adminEmail }: {
+export function PlatformAdminDashboard({ data, revenue, adminEmail }: {
   data: PlatformDashboardData;
+  revenue: RevenueReport;
   adminEmail: string;
 }) {
   const [tab, setTab] = useState<Tab>("overview");
@@ -166,6 +180,27 @@ export function PlatformAdminDashboard({ data, adminEmail }: {
   } | null>(null);
   const [orgDeleteLoading, setOrgDeleteLoading] = useState(false);
   const needle = query.trim().toLocaleLowerCase("en-NG");
+
+  /**
+   * How many organisations and how many accounts sit on each plan.
+   *
+   * The chart needs both numbers for every plan, including the plans
+   * nobody is on, so the shape of the chart does not change as the
+   * business does.
+   */
+  const planHeadcount = useMemo(
+    () =>
+      PLAN_ORDER.map((plan) => ({
+        plan,
+        label: PLAN_META[plan].label,
+        organizations: data.planCounts[plan] ?? 0,
+        users: data.users.filter((user) => {
+          const org = data.organizations.find((entry) => entry.id === user.orgId);
+          return org ? org.currentPlan === plan : plan === "free";
+        }).length,
+      })),
+    [data.planCounts, data.organizations, data.users],
+  );
 
   const organizations = useMemo(() => data.organizations.filter((org) => {
     if (planFilter !== "all" && org.currentPlan !== planFilter) return false;
@@ -200,7 +235,36 @@ export function PlatformAdminDashboard({ data, adminEmail }: {
     if (tab === "overview") return;
     let rows: unknown[][];
     let headers: string[];
-    if (tab === "organizations") {
+    if (tab === "revenue") {
+      headers = [
+        "Organisation",
+        "Accounts",
+        "Paid on",
+        "Plan",
+        "Cycle",
+        "Amount",
+        "Amount source",
+        "Kind",
+        "Plan changed",
+        "Cycle changed",
+        "Reference",
+        "Source",
+      ];
+      rows = revenue.payments.map((payment) => [
+        payment.orgName,
+        payment.organisationSize,
+        payment.paidAt,
+        payment.plan ? planLabel(payment.plan) : "Not recorded",
+        payment.cycle ? CYCLE_LABELS[payment.cycle] : "Not recorded",
+        payment.amountKobo,
+        payment.amountSource,
+        payment.isNewSubscription ? "New subscription" : "Renewal",
+        payment.isPlanChange ? "Yes" : "No",
+        payment.isCycleChange ? "Yes" : "No",
+        payment.reference ?? "Not recorded",
+        payment.source ?? "Not recorded",
+      ]);
+    } else if (tab === "organizations") {
       headers = ["Organisation", "Owner emails", "Current plan", "Status", "First member joined", "Plan started", "First paid", "Last payment", "Expires", "Team size", "Warehouses", "Locations"];
       rows = organizations.map((org) => [
         org.name,
@@ -421,6 +485,241 @@ export function PlatformAdminDashboard({ data, adminEmail }: {
               </div>
             </section>
           </div>
+        </>
+      )}
+
+      {tab === "revenue" && (
+        <>
+          <section className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Revenue metrics">
+            <MetricCard
+              label="Revenue collected"
+              value={formatNaira(revenue.totalCollectedKobo)}
+              detail={
+                revenue.testPayments > 0
+                  ? `${revenue.paymentCount} real payment(s) · ${revenue.testPayments} test transaction(s) left out`
+                  : `${revenue.paymentCount} payment(s) from ${revenue.payingOrganisations} organisation(s)`
+              }
+              icon={<TrendingUp size={19} />}
+            />
+            <MetricCard
+              label="New subscriptions"
+              value={String(revenue.newSubscriptions)}
+              detail={`${revenue.renewals} renewal(s) · ${revenue.planChanges} plan change(s)`}
+              icon={<CreditCard size={19} />}
+            />
+            <MetricCard
+              label="Estimated MRR"
+              value={formatNaira(data.metrics.estimatedMrrKobo)}
+              detail="Normalised from current plans, not collected revenue"
+              icon={<CalendarDays size={19} />}
+            />
+            <MetricCard
+              label="Subscriptions ended"
+              value={String(revenue.churned)}
+              detail={
+                revenue.churned > 0
+                  ? "Did not renew — the reason is in the report below"
+                  : "No subscription has ended without renewing"
+              }
+              icon={<AlertCircle size={19} />}
+            />
+          </section>
+
+          <section className="mt-6 rounded-card border border-line bg-surface p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-ink">Revenue collected by month</h2>
+                <p className="mt-1 text-xs text-ink-muted">
+                  Money that actually arrived, from the billing audit trail. New
+                  subscriptions and renewals are counted separately under each bar.
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-xs text-ink-muted">Total collected</p>
+                <p className="mt-0.5 text-xl font-semibold text-ink">
+                  {formatNaira(revenue.totalCollectedKobo)}
+                </p>
+              </div>
+            </div>
+            <div className="mt-5">
+              <RevenueByMonthChart months={revenue.months} formatValue={formatNaira} />
+            </div>
+            {revenue.payments.length > 0 && (
+              <p className="mt-3 text-xs leading-5 text-ink-muted">
+                {`${formatNaira(revenue.recordedAmountKobo)} is from amounts recorded with the payment; ${formatNaira(revenue.derivedAmountKobo)} is from the price table, because those payments did not record an amount.`}
+                {revenue.unknownAmountPayments > 0
+                  ? ` ${revenue.unknownAmountPayments} payment(s) carried no plan or amount, so they are counted but contribute no money.`
+                  : ""}
+                {revenue.mismatchedPayments > 0
+                  ? ` ${revenue.mismatchedPayments} payment(s) did not match the price for the plan and are shown as they were received.`
+                  : ""}
+                {revenue.testPayments > 0
+                  ? ` ${revenue.testPayments} test transaction(s), worth ${formatNaira(revenue.testAmountKobo)}, are left out — they were checks against the checkout, not money that arrived.`
+                  : ""}
+              </p>
+            )}
+          </section>
+
+          <div className="mt-6 grid gap-6 xl:grid-cols-2">
+            <section className="rounded-card border border-line bg-surface p-5">
+              <h2 className="text-base font-semibold text-ink">Revenue by plan</h2>
+              <p className="mt-1 text-xs text-ink-muted">
+                Which plans the money came from, and how many organisations bought them.
+              </p>
+              <div className="mt-5">
+                <RevenueByPlanChart entries={revenue.byPlan} formatValue={formatNaira} />
+              </div>
+            </section>
+
+            <section className="rounded-card border border-line bg-surface p-5">
+              <h2 className="text-base font-semibold text-ink">Accounts and organisations by plan</h2>
+              <p className="mt-1 text-xs text-ink-muted">
+                How many organisations and how many accounts sit on each plan.
+              </p>
+              <div className="mt-5">
+                <PlanHeadcountChart rows={planHeadcount} />
+              </div>
+            </section>
+          </div>
+
+          <section className="mt-6 rounded-card border border-line bg-surface">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 py-4">
+              <div>
+                <h2 className="font-semibold text-ink">Payment report</h2>
+                <p className="mt-1 text-xs text-ink-muted">
+                  Every recorded payment, who made it, and what it was for.
+                </p>
+              </div>
+              <span className="text-sm text-ink-muted">{revenue.paymentCount} payment(s)</span>
+            </div>
+            {revenue.payments.length === 0 ? (
+              <p className="px-5 py-10 text-center text-sm text-ink-muted">
+                No payments have been recorded yet.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[820px] text-left">
+                  <thead>
+                    <tr className="border-b border-line text-xs uppercase tracking-wide text-ink-muted">
+                      <th className="px-5 py-3 font-medium">Organisation</th>
+                      <th className="px-4 py-3 font-medium">Paid on</th>
+                      <th className="px-4 py-3 font-medium">Plan</th>
+                      <th className="px-4 py-3 font-medium">Cycle</th>
+                      <th className="px-4 py-3 text-right font-medium">Amount</th>
+                      <th className="px-4 py-3 font-medium">Kind</th>
+                      <th className="px-5 py-3 font-medium">Reference</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {revenue.payments.map((payment) => (
+                      <tr key={payment.id} className="text-sm">
+                        <td className="px-5 py-3">
+                          <p className="font-medium text-ink">{payment.orgName}</p>
+                          <p className="mt-0.5 text-xs text-ink-muted">
+                            {payment.organisationSize === 1
+                              ? "1 account"
+                              : `${payment.organisationSize} accounts`}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3 text-ink-muted">{formatDate(payment.paidAt, true)}</td>
+                        <td className="px-4 py-3">
+                          {payment.plan ? (
+                            <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-medium text-brand">
+                              {PLAN_META[payment.plan].label}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-ink-faint">Not recorded</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-ink-muted">
+                          {payment.cycle ? CYCLE_LABELS[payment.cycle] : "Not recorded"}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <span
+                            className={`font-semibold ${
+                              payment.isTest ? "text-ink-faint line-through" : "text-ink"
+                            }`}
+                          >
+                            {payment.amountKobo > 0
+                              ? formatNaira(payment.amountKobo)
+                              : "Not recorded"}
+                          </span>
+                          {payment.isTest && (
+                            <span className="mt-0.5 block text-xs text-ink-faint">
+                              not counted
+                            </span>
+                          )}
+                          {payment.amountSource === "price-table" && (
+                            <span className="mt-0.5 block text-xs text-ink-faint">
+                              from the price table
+                            </span>
+                          )}
+                          {payment.amountMismatch && (
+                            <span className="mt-0.5 block text-xs text-danger">
+                              differs from the price
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="text-xs font-medium text-ink">
+                            {payment.isTest
+                              ? "Test transaction"
+                              : payment.isNewSubscription
+                                ? "New subscription"
+                                : "Renewal"}
+                          </span>
+                          {payment.isPlanChange && (
+                            <span className="mt-0.5 block text-xs text-ink-muted">
+                              plan changed
+                            </span>
+                          )}
+                          {payment.isCycleChange && (
+                            <span className="mt-0.5 block text-xs text-ink-muted">
+                              cycle changed
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-5 py-3 text-xs text-ink-muted">
+                          {payment.reference ?? "Not recorded"}
+                          {payment.source && (
+                            <span className="mt-0.5 block text-ink-faint">
+                              via {payment.source}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {revenue.churn.length > 0 && (
+            <section className="mt-6 rounded-card border border-line bg-surface">
+              <div className="border-b border-line px-5 py-4">
+                <h2 className="font-semibold text-ink">Subscriptions that ended</h2>
+                <p className="mt-1 text-xs text-ink-muted">
+                  A subscription that stopped without renewing.
+                </p>
+              </div>
+              <div className="divide-y divide-line">
+                {revenue.churn.map((entry) => (
+                  <div key={entry.id} className="flex items-center justify-between gap-4 px-5 py-4">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-ink">{entry.orgName}</p>
+                      <p className="mt-1 text-xs text-ink-muted">
+                        {`Ended ${formatDate(entry.endedAt)}${entry.plan ? ` · ${PLAN_META[entry.plan].label}` : ""}`}
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-danger/10 px-2.5 py-1 text-xs font-medium text-danger">
+                      {entry.reason ?? "Reason not recorded"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </>
       )}
 
