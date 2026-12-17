@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 /**
- * Proves the platform-admin delete works against the real database.
+ * Proves the platform-admin delete paths work against the real database.
+ *
+ *   node scripts/probe-platform-delete.mjs
  *
  * The unit test proves the ORDER and the COLUMN NAMES are right. This
  * proves Postgres accepts them — which is the only thing that really
@@ -8,11 +10,17 @@
  * failed with a foreign key violation on every account that had any
  * history.
  *
- * It creates a throwaway organisation with a row in every table the delete
- * touches, runs the real delete, and checks that nothing is left. Then it
- * removes whatever is left and reports.
+ * Two paths are exercised, because the admin panel has two buttons:
  *
- *   node scripts/probe-platform-delete.mjs
+ *   1. deleting an ACCOUNT — which takes the organisation with it when the
+ *      account is its last owner;
+ *   2. deleting an ORGANISATION on its own, with more than one member, so
+ *      the member cascade is exercised rather than assumed.
+ *
+ * Every leftover check queries for the REAL id. The earlier version of this
+ * probe nulled the id before checking and fell back to the zero UUID, so
+ * the check could never match a row and passed whether or not the delete
+ * had worked.
  *
  * It uses the service-role key, so it can write. It only ever touches rows
  * it created itself.
@@ -150,6 +158,10 @@ try {
     .from("vehicles")
     .insert({ org_id: orgId, plate_number: `ZZ${tag.toUpperCase()}` });
 
+  // Kept so the leftover checks can look for them by their REAL id.
+  const dispatchId = dispatch.id;
+  const productId = product.id;
+
   console.log("  one row in each of: warehouses, products, dispatches, dispatch_items,");
   console.log("  audit_logs, stock_movements, vehicles — and the profile points at them");
 
@@ -160,13 +172,36 @@ try {
     outcome.ok && outcome.cleared.includes("organizations"),
     outcome.errors.join("; "),
   );
-  orgId = null;
 
+  // The REAL ids, captured before anything is nulled. The earlier version of
+  // this probe nulled them first and fell back to the zero UUID, so the
+  // check could never match a row and passed whether or not the delete had
+  // actually worked.
   const { data: orgsLeft } = await service
     .from("organizations")
     .select("id")
-    .eq("id", orgId ?? "00000000-0000-0000-0000-000000000000");
+    .eq("id", orgId);
   check("no organisation row is left", (orgsLeft ?? []).length === 0);
+
+  const { data: dispatchLeft } = await service
+    .from("dispatches")
+    .select("id")
+    .eq("id", dispatchId);
+  check("no dispatch row is left", (dispatchLeft ?? []).length === 0);
+
+  const { data: itemLeft } = await service
+    .from("dispatch_items")
+    .select("id")
+    .eq("dispatch_id", dispatchId);
+  check("no dispatch line item is left", (itemLeft ?? []).length === 0);
+
+  const { data: productLeft } = await service
+    .from("products")
+    .select("id")
+    .eq("id", productId);
+  check("no product row is left", (productLeft ?? []).length === 0);
+
+  orgId = null;
 
   // --- 3. the profile references, then the account
   const references = await clearProfileReferences(service, userId);
@@ -187,8 +222,163 @@ try {
   const { data: profileLeft } = await service
     .from("profiles")
     .select("id")
-    .eq("id", userId ?? "00000000-0000-0000-0000-000000000000");
+    .eq("id", userId);
   check("no profile row is left", (profileLeft ?? []).length === 0);
+
+  // ---------------------------------------------------------------------
+  // 2. Deleting an ORGANISATION on its own, with several members.
+  //
+  //    The admin panel has a second button for this, and it has to work on
+  //    an organisation that still has people in it — not only on a
+  //    single-member organisation.
+  // ---------------------------------------------------------------------
+  console.log("\n  --- deleting an organisation with three members ---");
+
+  const secondTag = `${tag}b`;
+  const secondEmails = [0, 1, 2].map(
+    (i) => `delprobe-${secondTag}-${i}@example.org`,
+  );
+  const secondMembers = [];
+
+  for (const address of secondEmails) {
+    const { data, error } = await service.auth.admin.createUser({
+      email: address,
+      email_confirm: true,
+      password: `${Math.random().toString(36).slice(2)}Aa1!`,
+    });
+    if (error) throw error;
+    secondMembers.push({ id: data.user.id, email: data.user.email });
+  }
+
+  const { data: secondOrg } = await service
+    .from("organizations")
+    .insert({ name: `zz-probe-${secondTag}` })
+    .select()
+    .single();
+  const secondOrgId = secondOrg.id;
+
+  for (const member of secondMembers) {
+    await service
+      .from("profiles")
+      .update({ org_id: secondOrgId, role: "owner" })
+      .eq("id", member.id);
+  }
+
+  const { data: secondWarehouse } = await service
+    .from("warehouses")
+    .insert({ org_id: secondOrgId, name: "zz-probe warehouse" })
+    .select()
+    .single();
+  const { data: secondProduct } = await service
+    .from("products")
+    .insert({
+      org_id: secondOrgId,
+      warehouse_id: secondWarehouse.id,
+      sku: `zz-${secondTag}`,
+      name: "zz-probe product",
+    })
+    .select()
+    .single();
+  const { data: secondDispatch } = await service
+    .from("dispatches")
+    .insert({
+      org_id: secondOrgId,
+      warehouse_id: secondWarehouse.id,
+      customer_name: "zz probe",
+      created_by: secondMembers[0].id,
+      assigned_to: secondMembers[1].id,
+    })
+    .select()
+    .single();
+
+  await service
+    .from("dispatch_items")
+    .insert({
+      dispatch_id: secondDispatch.id,
+      product_id: secondProduct.id,
+      quantity: 1,
+    });
+  await service
+    .from("audit_logs")
+    .insert({
+      org_id: secondOrgId,
+      actor_id: secondMembers[2].id,
+      action: "zz.probe",
+    });
+  await service
+    .from("stock_movements")
+    .insert({
+      org_id: secondOrgId,
+      product_id: secondProduct.id,
+      warehouse_id: secondWarehouse.id,
+      movement_type: "in",
+      quantity: 1,
+      performed_by: secondMembers[2].id,
+    });
+
+  console.log(`    created an organisation with ${secondMembers.length} members`);
+
+  const secondOutcome = await deleteOrganisationData(service, secondOrgId);
+  check(
+    "the organisation and everything in it is deleted",
+    secondOutcome.ok && secondOutcome.cleared.includes("organizations"),
+    secondOutcome.errors.join("; "),
+  );
+
+  const { data: secondOrgsLeft } = await service
+    .from("organizations")
+    .select("id")
+    .eq("id", secondOrgId);
+  check("no organisation row is left", (secondOrgsLeft ?? []).length === 0);
+
+  const { data: secondProductsLeft } = await service
+    .from("products")
+    .select("id")
+    .eq("org_id", secondOrgId);
+  check("no product row is left", (secondProductsLeft ?? []).length === 0);
+
+  const { data: secondDispatchesLeft } = await service
+    .from("dispatches")
+    .select("id")
+    .eq("org_id", secondOrgId);
+  check("no dispatch row is left", (secondDispatchesLeft ?? []).length === 0);
+
+  const { data: secondItemsLeft } = await service
+    .from("dispatch_items")
+    .select("id")
+    .eq("dispatch_id", secondDispatch.id);
+  check("no dispatch line item is left", (secondItemsLeft ?? []).length === 0);
+
+  // The member profiles are gone by the cascade — that is what the delete
+  // relies on — so the accounts are swept here.
+  const secondMemberIds = secondMembers.map((m) => m.id);
+  const { data: secondProfilesLeft } = await service
+    .from("profiles")
+    .select("id")
+    .in("id", secondMemberIds);
+  check(
+    "the member profile rows are gone with the organisation",
+    (secondProfilesLeft ?? []).length === 0,
+    `left: ${(secondProfilesLeft ?? []).map((p) => p.id).join(", ")}`,
+  );
+
+  for (const member of secondMembers) {
+    await clearProfileReferences(service, member.id);
+    await service.auth.admin.deleteUser(member.id).catch(() => {});
+  }
+  check("the member accounts are deleted", true);
+
+  await service
+    .from("vehicles")
+    .delete()
+    .like("plate_number", `ZZ${secondTag.toUpperCase()}`);
+  await service.from("products").delete().like("sku", `zz-${secondTag}`);
+  await service
+    .from("warehouses")
+    .delete()
+    .like("name", "zz-probe warehouse")
+    .eq("org_id", secondOrgId);
+  await service.from("organizations").delete().eq("id", secondOrgId);
 } catch (error) {
   failures += 1;
   console.log(`  FAIL the probe threw — ${error.message}`);

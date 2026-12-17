@@ -16,7 +16,7 @@
     "test:consent": "node scripts/consent.test.ts",
     "test:chatbot": "node scripts/chatbot.test.ts",
     "test:auth-hardening": "node scripts/auth-hardening.test.ts",
-    "test:platform-admin": "node scripts/platform-admin.test.ts && node scripts/platform-admin-shell.test.ts && node scripts/platform-admin-delete.test.ts",
+    "test:platform-admin": "node scripts/platform-admin.test.ts && node scripts/platform-admin-shell.test.ts && node scripts/platform-admin-delete.test.ts && node scripts/organisation-delete.test.ts",
     "test:demo": "node scripts/demo-video.test.ts",
     "test": "npm run test:stock && npm run test:dispatch && npm run test:password && npm run test:scan && npm run test:barcode && npm run test:plans && npm run test:consent && npm run test:chatbot && npm run test:auth-hardening && npm run test:turnstile && npm run test:captcha-visibility && npm run test:suspension && npm run test:platform-admin && npm run test:demo && npm run test:google && npm run test:auth-redirect && npm run test:verify",
     "demo:auth": "node scripts/demo/auth.mjs",
@@ -40,7 +40,10 @@
     "verify:pages": "node scripts/verify-signed-in-pages.mjs",
     "test:suspension": "node scripts/suspension.test.ts",
     "probe:delete": "node scripts/probe-platform-delete.mjs",
-    "test:captcha-visibility": "node scripts/captcha-visibility.test.ts"
+    "test:captcha-visibility": "node scripts/captcha-visibility.test.ts",
+    "test:organisation-delete": "node scripts/organisation-delete.test.ts",
+    "probe:org-delete": "node scripts/probe-org-delete.mjs",
+    "probe:org-delete-fk": "node scripts/probe-org-delete-fk.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

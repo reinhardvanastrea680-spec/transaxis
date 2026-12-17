@@ -94,11 +94,52 @@ The organisation is removed when the deleted account was its **last owner**.
 If other people still belong to it, the organisation and its records stay,
 because removing them would leave those people without a workspace.
 
-To check this against the real database — it creates a throwaway organisation
-with a row in every table, runs the delete, and confirms nothing is left:
+### Deleting an organisation directly
+
+The Organisations tab has a delete button on every row. It does not delete
+the organisation straight away: it first works out **what would happen to
+every person in it** and shows that, because the organisation row cascades to
+their profile rows. Deleting it without that step would leave accounts that
+can still sign in but have no profile, no organisation and no role.
+
+The dialog lists each member and says which of the two things happens to
+them:
+
+- **Account deleted** — the account is removed along with the organisation.
+- **Account kept** — the member is on the platform-admin allowlist, so
+  deleting them would lock everybody out of the panel with no way back in
+  (the allowlist is a list of addresses). They are detached from the
+  organisation instead: their profile survives, with no organisation.
+
+### Deleting the last owner removes the other members' accounts
+
+The same cascade applies when an owner is deleted: their organisation goes
+with them if they are the last owner, and that organisation's row takes the
+other members' profile rows with it. So the accounts of everybody else in it
+are removed too, rather than being left behind as orphans.
+
+### Checking it against the real database
+
+Two probes, both against the live database:
 
 ```bash
-npm run probe:delete
+npm run probe:delete      # the account delete
+npm run probe:org-delete   # the organisation delete, with three members
 ```
 
-It only ever touches the rows it created, and it removes them afterwards.
+Each creates a throwaway organisation with a row in every table the delete
+touches, runs the real delete, and confirms nothing is left. The
+organisation probe also proves the platform administrator keeps their profile
+and their account. They only ever touch the rows they created, and they
+remove them afterwards.
+
+`npm run probe:org-delete-fk` is the probe that established the cascade in
+the first place: it deletes an organisation and shows the profile going with
+it while the auth account stays.
+
+The unit tests cover the decisions — which accounts go, which are kept, and
+the order of the deletes:
+
+```bash
+npm run test:organisation-delete
+```

@@ -21,7 +21,12 @@ import type {
   PlatformDashboardData,
   PlatformOrganization,
 } from "@/lib/platform-admin-data";
-import { deletePlatformAccount, suspendPlatformAccount } from "./actions";
+import {
+  deletePlatformAccount,
+  deletePlatformOrganisation,
+  previewOrganisationDelete,
+  suspendPlatformAccount,
+} from "./actions";
 
 type Tab = "overview" | "organizations" | "users" | "warehouses";
 
@@ -143,6 +148,23 @@ export function PlatformAdminDashboard({ data, adminEmail }: {
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string; email: string; isOwner: boolean } | null>(null);
   const [suspendTarget, setSuspendTarget] = useState<{ id: string; name: string } | null>(null);
   const [working, setWorking] = useState(false);
+  // The organisation delete is planned before it is confirmed: the
+  // organisation row cascades to its members' profile rows, so the
+  // administrator has to see who is affected before agreeing to it.
+  const [orgDelete, setOrgDelete] = useState<{
+    id: string;
+    name: string;
+    members: Array<{
+      id: string;
+      email: string | null;
+      name: string | null;
+      role: string | null;
+      isPlatformAdmin: boolean;
+    }>;
+    removedCount: number;
+    keptCount: number;
+  } | null>(null);
+  const [orgDeleteLoading, setOrgDeleteLoading] = useState(false);
   const needle = query.trim().toLocaleLowerCase("en-NG");
 
   const organizations = useMemo(() => data.organizations.filter((org) => {
@@ -219,6 +241,58 @@ export function PlatformAdminDashboard({ data, adminEmail }: {
     } finally {
       setWorking(false);
       setDeleteTarget(null);
+    }
+  }
+
+  /**
+   * Opens the organisation delete, with the plan already worked out.
+   *
+   * The plan is fetched rather than worked out in the browser, because it
+   * depends on who is on the platform-admin allowlist — and that list is
+   * server-side. The browser is told what will happen; it does not decide.
+   */
+  async function openOrganisationDelete(org: { id: string; name: string }) {
+    setOrgDeleteLoading(true);
+    try {
+      const preview = await previewOrganisationDelete(org.id);
+      if (!preview.success) {
+        window.alert(`Could not prepare the delete: ${preview.error}`);
+        return;
+      }
+      setOrgDelete({
+        id: preview.orgId,
+        name: preview.orgName,
+        members: preview.members,
+        removedCount: preview.removedCount,
+        keptCount: preview.keptCount,
+      });
+    } catch {
+      window.alert("Could not prepare the delete. Please try again.");
+    } finally {
+      setOrgDeleteLoading(false);
+    }
+  }
+
+  async function confirmOrganisationDelete() {
+    if (!orgDelete) return;
+    setWorking(true);
+    try {
+      const result = await deletePlatformOrganisation(orgDelete.id);
+      if (!result.success) {
+        window.alert(`Could not delete the organisation: ${result.error}`);
+        return;
+      }
+      if (result.warnings.length) {
+        window.alert(
+          `The organisation was deleted, but some records could not be removed:\n\n${result.warnings.join("\n")}`,
+        );
+      }
+      window.location.reload();
+    } catch {
+      window.alert("Could not delete the organisation. Please try again.");
+    } finally {
+      setWorking(false);
+      setOrgDelete(null);
     }
   }
 
@@ -383,18 +457,33 @@ export function PlatformAdminDashboard({ data, adminEmail }: {
                         <td className="px-4 py-4 text-ink-muted">{org.expiresAt ? formatDate(org.expiresAt) : "Not applicable"}</td>
                         <td className="px-4 py-4 text-ink-muted">{org.teamSize}</td>
                         <td className="px-4 py-4">
-                          <button
-                            type="button"
-                            aria-label={`${expandedOrg === org.id ? "Hide" : "Show"} details for ${org.name}`}
-                            aria-expanded={expandedOrg === org.id}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setExpandedOrg(expandedOrg === org.id ? null : org.id);
-                            }}
-                            className="flex size-8 items-center justify-center rounded-control text-ink-muted hover:bg-sunken hover:text-ink"
-                          >
-                            <ChevronDown size={16} className={`transition-transform ${expandedOrg === org.id ? "rotate-180" : ""}`} aria-hidden="true" />
-                          </button>
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                void openOrganisationDelete({ id: org.id, name: org.name });
+                              }}
+                              disabled={orgDeleteLoading}
+                              title={`Delete ${org.name}`}
+                              aria-label={`Delete ${org.name}`}
+                              className="flex size-8 items-center justify-center rounded-control text-ink-muted hover:bg-sunken hover:text-danger disabled:opacity-50"
+                            >
+                              <Trash2 size={16} aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`${expandedOrg === org.id ? "Hide" : "Show"} details for ${org.name}`}
+                              aria-expanded={expandedOrg === org.id}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setExpandedOrg(expandedOrg === org.id ? null : org.id);
+                              }}
+                              className="flex size-8 items-center justify-center rounded-control text-ink-muted hover:bg-sunken hover:text-ink"
+                            >
+                              <ChevronDown size={16} className={`transition-transform ${expandedOrg === org.id ? "rotate-180" : ""}`} aria-hidden="true" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                       {expandedOrg === org.id && (
@@ -450,12 +539,97 @@ export function PlatformAdminDashboard({ data, adminEmail }: {
         isOpen={deleteTarget !== null}
         title="Delete this account?"
         message={deleteTarget
-          ? `Permanently delete ${deleteTarget.name} (${deleteTarget.email}).${deleteTarget.isOwner ? " They own an organisation, so their organisation and its records will be removed too if they are the only owner." : ""} This cannot be undone.`
+          ? `Permanently delete ${deleteTarget.name} (${deleteTarget.email}).${deleteTarget.isOwner ? " They own an organisation, so their organisation and its records will be removed too if they are the only owner — along with the accounts of everybody else in it." : ""} This cannot be undone.`
           : ""}
         onConfirm={confirmDelete}
         onCancel={() => setDeleteTarget(null)}
         loading={working}
       />
+
+      {orgDelete && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={() => setOrgDelete(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-card bg-surface p-6 shadow-xl"
+            onClick={(event) => event.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Delete ${orgDelete.name}`}
+          >
+            <div className="flex items-center gap-2 text-lg font-semibold text-ink">
+              <AlertCircle size={22} className="text-danger" aria-hidden="true" />
+              Delete {orgDelete.name}?
+            </div>
+
+            <p className="mt-4 text-sm leading-6 text-ink-muted">
+              This removes the organisation and every record belonging to it —
+              warehouses, products, dispatches, stock movements, vehicles and
+              audit logs. It cannot be undone.
+            </p>
+
+            {orgDelete.members.length > 0 && (
+              <div className="mt-4 rounded-control border border-line">
+                <p className="border-b border-line px-3.5 py-2.5 text-xs font-medium uppercase tracking-wide text-ink-muted">
+                  People in this organisation
+                </p>
+                <ul className="divide-y divide-line">
+                  {orgDelete.members.map((member) => (
+                    <li key={member.id} className="flex items-start justify-between gap-3 px-3.5 py-2.5">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-ink">
+                          {member.name ?? member.email ?? "Unnamed account"}
+                        </p>
+                        <p className="truncate text-xs text-ink-muted">
+                          {member.email ?? "No address on file"}
+                          {member.role ? ` · ${member.role}` : ""}
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                          member.isPlatformAdmin
+                            ? "bg-brand-soft text-brand"
+                            : "bg-danger/10 text-danger"
+                        }`}
+                      >
+                        {member.isPlatformAdmin ? "Account kept" : "Account deleted"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {orgDelete.keptCount > 0 && (
+              <p className="mt-3 text-xs leading-5 text-ink-muted">
+                {orgDelete.keptCount === 1 ? "One account is" : `${orgDelete.keptCount} accounts are`}{" "}
+                kept: they administer the platform, so removing them would lock
+                everyone out of this panel. They are detached from the
+                organisation instead.
+              </p>
+            )}
+
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setOrgDelete(null)}
+                className="rounded-control border border-line px-4 py-2 text-sm font-medium text-ink hover:bg-sunken"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmOrganisationDelete}
+                disabled={working}
+                className="rounded-control bg-danger px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
+              >
+                {working ? "Working…" : "Delete organisation"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ConfirmDialog
         isOpen={suspendTarget !== null}
