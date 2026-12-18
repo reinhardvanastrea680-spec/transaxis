@@ -4,13 +4,13 @@ This is the inner `logitrack-main` Next.js application inside the Downloads fold
 
 ## Main layers
 
-- `src/app/` — Next.js App Router pages and HTTP handlers. Public product/pricing pages sit beside sign-in, onboarding, inventory, dispatch, reports, staff, and billing pages. `src/app/api/` contains auth callbacks, barcode lookup, cron, Paystack webhook, and the new FAQ chat endpoint.
+- `src/app/` — Next.js App Router pages and HTTP handlers. Public product/pricing pages sit beside sign-in, onboarding, inventory, dispatch, reports, staff, and billing pages. `src/app/operations/` is the Operations Intelligence Centre — the approval queue, the agent activity, the tasks, and the agent console. `src/app/api/` contains auth callbacks, barcode lookup, cron, Paystack webhook, the FAQ chat endpoint, and the agent endpoint.
 - `src/components/` — shared navigation, design primitives, marketing sections, cookie consent, barcode/POD capture, and the new FAQ chat widget.
-- `src/lib/` — reusable business rules and integrations: Supabase clients, auth/permissions, plans, billing, Paystack, inventory/dispatch logic, SEO, and company facts. The chatbot knowledge and request logic live here.
-- `supabase/` — SQL schema, onboarding policy, and ordered migrations for join codes, roles, dispatch/POD, product location, and plan limits.
+- `src/lib/` — reusable business rules and integrations: Supabase clients, auth/permissions, plans, billing, Paystack, inventory/dispatch logic, SEO, and company facts. The chatbot knowledge and request logic live here. The agent layer lives here too: `agent-policy.ts` (the authority registry), `agent-tools.ts` (the controlled tool layer), `agent-runner.ts` (the agent loop) and `operations-intelligence.ts` (the centre's data).
+- `supabase/` — SQL schema, onboarding policy, and ordered migrations for join codes, roles, dispatch/POD, product location, plan limits, and `agent_governance.sql` (the agent runs, actions, approvals, tasks, evidence, notifications and automation rules tables, their triggers and their RLS).
 - `scripts/` — regression tests and maintenance/verification scripts. Test files use Node's built-in assertions and run directly with Node.
 - `public/` — PWA icons/manifest, service worker, product demo media, and social imagery.
-- `docs/` — auth, billing/POD, dispatch, email, OAuth, scanning/location, and product-function notes.
+- `docs/` — auth, billing/POD, dispatch, email, OAuth, scanning/location, product-function notes, and `AI_DRIVEN_OPERATIONS.md` (the Level 2 design and implementation plan).
 
 ## Stack and execution
 
@@ -25,6 +25,8 @@ This is the inner `logitrack-main` Next.js application inside the Downloads fold
 - Tenant data must continue to rely on authenticated server operations and Supabase RLS. The FAQ assistant does not query Supabase or accept account identifiers.
 - The assistant uses a bounded list of public product facts. It must not answer questions about a user's actual stock, dispatches, staff, invoices, or payment state.
 - Paystack webhook verification, OAuth state handling, role checks, and SQL RLS are separate security boundaries. Changes to the chatbot should not weaken them.
+- The agent may never write SQL or hold a database credential. It asks for an operation by name; `src/lib/agent-tools.ts` decides whether it may have it under `src/lib/agent-policy.ts`. The tenant always comes from the session, never from the model's output. An agent may never approve its own action, and no approval can unlock a Level D prohibition.
+- `public.audit_logs` is append-only. The trigger in `supabase/agent_governance.sql` refuses any update or delete to it.
 
 ## Review notes
 

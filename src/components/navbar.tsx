@@ -37,6 +37,7 @@ const NAV = [
   { href: "/stocktaking", label: "Stocktaking", roles: ["owner", "admin", "warehouse"] },
   { href: "/dispatch", label: "Dispatch" },
   { href: "/reports", label: "Reports", roles: ["owner", "admin", "warehouse"] },
+  { href: "/operations", label: "Operations", roles: ["owner", "admin", "warehouse"] },
   { href: "/staff", label: "Staff", roles: ["owner", "admin", "warehouse"] },
   { href: "/billing", label: "Billing", roles: ["owner", "admin"] },
 ];
