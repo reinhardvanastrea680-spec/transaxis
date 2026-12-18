@@ -145,14 +145,18 @@ async function recordAction(args: {
 
   // An approval request, for the actions that need one.
   if (args.decision.outcome === "request_approval") {
-    const requestedBy = args.actor.kind === "agent" ? args.actor.agent : args.actor.userId;
+    // Exactly one of the two requester columns is set: an agent has a name
+    // and no account, a person has an account and no name.
+    const requestedByAgent = args.actor.kind === "agent" ? args.actor.agent : null;
+    const requestedByUser = args.actor.kind === "user" ? args.actor.userId : null;
     const { data: approval, error: approvalError } = await args.service
       .from("approvals")
       .insert({
         org_id: args.orgId,
         action_id: action.id,
         status: "pending",
-        requested_by_agent: requestedBy,
+        requested_by_agent: requestedByAgent,
+        requested_by_user: requestedByUser,
         reason: args.decision.reason,
       })
       .select("id")
@@ -327,7 +331,7 @@ export async function decideApproval(args: {
 
   const { data: approval } = await service
     .from("approvals")
-    .select("id, action_id, status, requested_by_agent")
+    .select("id, action_id, status, requested_by_agent, requested_by_user")
     .eq("id", args.approvalId)
     .eq("org_id", actor.orgId)
     .maybeSingle();
@@ -350,7 +354,8 @@ export async function decideApproval(args: {
 
   const permitted = mayDecideApproval({
     actionKey: action.action_key as AgentActionKey,
-    requestedByAgent: approval.requested_by_agent,
+    requestedByAgent: (approval.requested_by_agent as string | null) ?? null,
+    requestedByUser: (approval.requested_by_user as string | null) ?? null,
     decidedBy: actor.userId,
     hasCapability: rule ? can(actor.role, rule as Capability) : can(actor.role, "inventory.manage"),
   });

@@ -170,15 +170,40 @@ test("a business rule for a different action does not apply", () => {
 
 // --- the approval ---
 
-test("the agent may not approve its own action", () => {
+test("the person who raised an action may not approve it", () => {
   const result = mayDecideApproval({
     actionKey: "stock.adjust",
-    requestedByAgent: "inventory-agent",
-    decidedBy: "inventory-agent",
+    requestedByAgent: null,
+    requestedByUser: "person-a",
+    decidedBy: "person-a",
     hasCapability: true,
   });
   assert.equal(result.ok, false);
-  assert.match(result.reason, /may not approve/i);
+  assert.match(result.reason, /somebody else must approve/i);
+});
+
+test("an agent's action may be approved by a person", () => {
+  // The agent has no account, so it can never be the member of the
+  // organisation the database requires a decider to be.
+  const result = mayDecideApproval({
+    actionKey: "stock.adjust",
+    requestedByAgent: "operations",
+    requestedByUser: null,
+    decidedBy: "person-a",
+    hasCapability: true,
+  });
+  assert.equal(result.ok, true);
+});
+
+test("a different person may approve what somebody else raised", () => {
+  const result = mayDecideApproval({
+    actionKey: "stock.adjust",
+    requestedByAgent: null,
+    requestedByUser: "person-a",
+    decidedBy: "person-b",
+    hasCapability: true,
+  });
+  assert.equal(result.ok, true);
 });
 
 test("a person without the capability may not approve", () => {

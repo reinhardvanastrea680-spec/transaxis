@@ -35,7 +35,8 @@ export type ApprovalSummary = {
   summary: string;
   level: AuthorityLevel;
   reason: string | null;
-  requestedByAgent: string;
+  /** Who asked: an agent's name, or a person's name from their profile. */
+  requestedBy: string;
   createdAt: string;
   payload: Record<string, unknown>;
 };
@@ -193,7 +194,7 @@ export async function getOperationsIntelligence(): Promise<OperationsResult> {
         .limit(200),
       service
         .from("approvals")
-        .select("id, action_id, status, requested_by_agent, reason, created_at")
+        .select("id, action_id, status, requested_by_agent, requested_by_user, reason, created_at")
         .eq("org_id", orgId)
         .eq("status", "pending")
         .order("created_at", { ascending: true }),
@@ -246,7 +247,11 @@ export async function getOperationsIntelligence(): Promise<OperationsResult> {
       summary: rule?.summary ?? "An action waiting for approval.",
       level: (rule?.level ?? "C") as AuthorityLevel,
       reason: (approval.reason as string | null) ?? null,
-      requestedByAgent: approval.requested_by_agent as string,
+      requestedBy:
+        (approval.requested_by_agent as string | null) ??
+        (approval.requested_by_user
+          ? (nameById.get(approval.requested_by_user as string) ?? "A member of staff")
+          : "Unknown"),
       createdAt: approval.created_at as string,
       payload: (action?.payload ?? {}) as Record<string, unknown>,
     };

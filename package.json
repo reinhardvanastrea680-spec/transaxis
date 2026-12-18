@@ -46,7 +46,8 @@
     "probe:org-delete-fk": "node scripts/probe-org-delete-fk.mjs",
     "test:revenue": "node scripts/platform-revenue.test.ts",
     "test:agent-policy": "node scripts/agent-policy.test.ts",
-    "db:agent-governance": "node scripts/apply-agent-governance.mjs"
+    "db:agent-governance": "node scripts/apply-agent-governance.mjs",
+    "verify:agent-governance": "bash scripts/verify-agent-governance.sh"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

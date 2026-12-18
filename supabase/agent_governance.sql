@@ -94,8 +94,17 @@ create unique index if not exists uq_agent_actions_idempotency
 -- approvals
 --
 -- `decided_by` must be a real person. The trigger below refuses a decision
--- made by the agent that proposed the action, and refuses a decision with no
--- decider at all.
+-- made by the person who raised the action, refuses a decision with no
+-- decider at all, and refuses a decider who is not a member of this
+-- organisation.
+--
+-- The requester is held in TWO columns rather than one, because the two
+-- kinds of requester have different shapes: an agent has a name ('operations')
+-- and no account, while a person has an account id and no name. One column
+-- would have to hold either a uuid or a string, and then the guard would be
+-- comparing a uuid to a string — which Postgres refuses outright.
+--
+-- Exactly one of the two must be set, so an approval always says who asked.
 -- -----------------------------------------------------------------------------
 create table if not exists public.approvals (
   id               uuid primary key default gen_random_uuid(),
@@ -103,22 +112,38 @@ create table if not exists public.approvals (
   action_id        uuid not null references public.agent_actions(id) on delete cascade,
   status           text not null default 'pending'
                    check (status in ('pending', 'approved', 'rejected', 'cancelled')),
-  requested_by_agent text not null,
+  -- The agent that asked, when an agent asked. Its name, not an account.
+  requested_by_agent text,
+  -- The person that asked, when a person asked.
+  requested_by_user  uuid references public.profiles(id) on delete set null,
   reason           text,
   decided_by       uuid references public.profiles(id) on delete set null,
   decided_at       timestamptz,
   decision_note    text,
-  created_at       timestamptz not null default now()
+  created_at       timestamptz not null default now(),
+  -- An approval always says who asked, and only one kind of requester.
+  constraint approvals_one_requester
+    check (num_nonnulls(requested_by_agent, requested_by_user) = 1)
 );
 
 create index if not exists idx_approvals_org    on public.approvals(org_id, status, created_at desc);
 create index if not exists idx_approvals_action on public.approvals(action_id);
 
--- The agent may not approve its own action.
+-- Nobody approves their own action.
 --
 -- Enforced here rather than in the application so that a bug in a route, a
 -- server action or a future integration cannot grant an agent the authority
 -- to approve itself.
+--
+-- Three rules:
+--
+--   1. A decision must name a decider. An approval that is "approved" with
+--      nobody deciding it is not an approval.
+--   2. The person who raised the action may not approve it.
+--   3. The decider must be a member of this organisation. An agent has no
+--      account and therefore no profile row, so this is what makes "an agent
+--      may never approve its own action" a fact about the database rather
+--      than a claim about the code.
 create or replace function public.guard_approval_decision()
 returns trigger
 language plpgsql
@@ -126,7 +151,7 @@ security definer
 set search_path = public
 as $$
 begin
-  if new.decided_at is null and new.status = 'pending' then
+  if new.status = 'pending' and new.decided_at is null then
     return new;
   end if;
 
@@ -134,8 +159,15 @@ begin
     raise exception 'An approval must be decided by a person.';
   end if;
 
-  if new.decided_by = new.requested_by_agent then
-    raise exception 'An agent may not approve its own action.';
+  if new.decided_by = new.requested_by_user then
+    raise exception 'The person who raised this action may not approve it.';
+  end if;
+
+  if not exists (
+    select 1 from public.profiles p
+    where p.id = new.decided_by and p.org_id = new.org_id
+  ) then
+    raise exception 'An approval must be decided by a member of this organisation.';
   end if;
 
   return new;

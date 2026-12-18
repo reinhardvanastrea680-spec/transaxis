@@ -439,13 +439,24 @@ export function decide(request: PolicyRequest): PolicyDecision {
 /**
  * Whether an approval may be decided by this person.
  *
- * The agent that asked is never the person who decides. The person must also
- * hold the capability the action needs.
+ * Three things must hold:
+ *
+ *   - the action must be one that can be approved at all (a prohibition is
+ *     not made approvable by asking);
+ *   - the person must not be the person who raised the action;
+ *   - the person must hold the capability the action needs.
+ *
+ * An agent cannot approve its own action either, and that is enforced
+ * structurally rather than by comparing names: an agent has no account, so
+ * it has no profile row, so it can never be the member of the organisation
+ * that the database requires a decider to be.
  */
 export function mayDecideApproval(args: {
   actionKey: AgentActionKey;
-  /** The agent that proposed the action. */
-  requestedByAgent: string;
+  /** The agent that proposed the action, when an agent proposed it. */
+  requestedByAgent?: string | null;
+  /** The person that proposed the action, when a person proposed it. */
+  requestedByUser?: string | null;
   /** The person deciding. */
   decidedBy: string;
   /** Whether the person holds the capability the action needs. */
@@ -460,10 +471,10 @@ export function mayDecideApproval(args: {
     };
   }
 
-  if (args.decidedBy === args.requestedByAgent) {
+  if (args.requestedByUser && args.decidedBy === args.requestedByUser) {
     return {
       ok: false,
-      reason: "The agent that proposed this action may not approve it.",
+      reason: "You raised this action, so somebody else must approve it.",
     };
   }
 

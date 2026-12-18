@@ -164,7 +164,7 @@ export function OperationsCentre({ data }: { data: OperationsData }) {
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-ink">{approval.summary}</p>
                       <p className="mt-1 text-xs text-ink-muted">
-                        {`Requested by ${approval.requestedByAgent} · ${new Date(
+                        {`Requested by ${approval.requestedBy} · ${new Date(
                           approval.createdAt,
                         ).toLocaleString("en-NG")}`}
                       </p>
