@@ -414,11 +414,21 @@ export async function runAgent(args: {
     }
 
     if (!response.ok) {
-      await finish(service, run?.id, "failed", "The model provider returned an error.", taken);
+      // The provider's own answer is the only thing that makes this
+      // diagnosable — 401 says the key, 400 says the payload, 429 says the
+      // rate limit. It goes on the run's record, not into the void.
+      const detail = (await response.text().catch(() => "")).slice(0, 300);
+      await finish(
+        service,
+        run?.id,
+        "failed",
+        `The model provider returned ${response.status}. ${detail}`,
+        taken,
+      );
       return {
         runId: run?.id ?? null,
         status: "failed",
-        summary: "The model provider returned an error.",
+        summary: `The model provider returned an error (${response.status}).`,
         actions: taken,
         pendingApprovals,
       };
