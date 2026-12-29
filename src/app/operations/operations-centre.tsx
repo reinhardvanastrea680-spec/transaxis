@@ -362,9 +362,9 @@ export function OperationsCentre({ data }: { data: OperationsData }) {
                     <p className="mt-1 text-xs text-ink-muted">
                       {`On hand ${order.onHand} · reorder at ${order.reorderLevel} · projected after remaining delivery ${order.onHand + remaining}`}
                     </p>
-                    {order.onHand + remaining <= order.reorderLevel && (
+                    {order.onHand + remaining < order.reorderLevel && (
                       <p className="mt-1 text-xs font-medium text-danger">
-                        This approved order reaches the reorder point at most; it does not put stock above it.
+                        Projected stock would still be below the reorder level after delivery.
                       </p>
                     )}
                     {order.note && <p className="mt-1 text-xs text-ink-faint">{order.note}</p>}
