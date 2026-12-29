@@ -388,6 +388,34 @@ export async function decideApproval(args: {
     };
   }
 
+  if (args.approve && action.action_key === "stock.adjust") {
+    const { data, error } = await service.rpc("approve_and_apply_stock_adjustment", {
+      p_approval_id: args.approvalId,
+      p_org_id: actor.orgId,
+      p_decided_by: actor.userId,
+      p_decision_note: args.note ?? null,
+    });
+    if (error) return { ok: false, reason: error.message };
+
+    const details = data && typeof data === "object" ? data as Record<string, unknown> : {};
+    const productName = typeof details.product_name === "string" ? details.product_name : "Stock";
+    const unit = typeof details.unit === "string" ? details.unit : "unit(s)";
+    const before = typeof details.previous_quantity === "number" ? details.previous_quantity : null;
+    const after = typeof details.new_quantity === "number" ? details.new_quantity : null;
+    const delta = typeof details.delta === "number" ? details.delta : null;
+    revalidatePath("/operations");
+    revalidatePath("/inventory");
+    revalidatePath("/dashboard");
+    revalidatePath("/reports");
+
+    return {
+      ok: true,
+      reason: details.already_applied
+        ? `This approved stock adjustment was already recorded. ${productName} remains at ${after ?? "the recorded balance"} ${unit}.`
+        : `Approved stock adjustment applied: ${productName} changed from ${before ?? "its prior balance"} to ${after ?? "the approved balance"} ${unit} (${delta === null ? "ledger updated" : `${delta >= 0 ? "+" : ""}${delta} ${unit}`}).`,
+    };
+  }
+
   const { error } = await service
     .from("approvals")
     .update({

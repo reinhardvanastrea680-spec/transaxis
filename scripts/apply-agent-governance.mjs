@@ -4,6 +4,7 @@
  *
  *   SUPABASE_ACCESS_TOKEN=sbp_... npm run db:agent-governance
  *   SUPABASE_ACCESS_TOKEN=sbp_... npm run db:purchase-orders
+ *   SUPABASE_ACCESS_TOKEN=sbp_... npm run db:stock-adjustments
  *
  * The token is used once and never written to disk. The second migration
  * requires agent_governance.sql to have been applied first. */
@@ -15,9 +16,13 @@ import { dirname, join } from "node:path";
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "..");
 const migrationName = process.argv[2] ?? "agent_governance.sql";
-const allowedMigrations = new Set(["agent_governance.sql", "014_purchase_orders.sql"]);
+const allowedMigrations = new Set([
+  "agent_governance.sql",
+  "014_purchase_orders.sql",
+  "015_stock_adjustments.sql",
+]);
 if (!allowedMigrations.has(migrationName)) {
-  console.error("Choose agent_governance.sql or 014_purchase_orders.sql.");
+  console.error("Choose agent_governance.sql, 014_purchase_orders.sql, or 015_stock_adjustments.sql.");
   process.exit(2);
 }
 const sqlFile = join(repo, "supabase", migrationName);
@@ -81,6 +86,7 @@ async function main() {
       "",
       "  SUPABASE_ACCESS_TOKEN=sbp_... npm run db:agent-governance",
       "  SUPABASE_ACCESS_TOKEN=sbp_... npm run db:purchase-orders",
+      "  SUPABASE_ACCESS_TOKEN=sbp_... npm run db:stock-adjustments",
       "  DATABASE_URL=postgres://...            npm run db:agent-governance",
       "",
       `Or paste supabase/${migrationName} into the SQL editor at`,

@@ -138,12 +138,19 @@ Apply the purchase-order workflow after governance is already live:
 SUPABASE_ACCESS_TOKEN=sbp_... npm run db:purchase-orders
 ```
 
-or paste `supabase/014_purchase_orders.sql` into the Supabase SQL editor. The
-migration backfills existing approved `purchase_order.prepare` actions as
-approved orders but deliberately does not add stock. Approval creates an
-internal order record; Transaxis does not send it to a supplier. A warehouse
-manager records physical deliveries in `/operations`, and each receipt writes
-an idempotent `in` movement to the stock ledger.
+Then apply the stock-adjustment executor:
+
+```bash
+SUPABASE_ACCESS_TOKEN=sbp_... npm run db:stock-adjustments
+```
+
+or paste `supabase/014_purchase_orders.sql` and then
+`supabase/015_stock_adjustments.sql` into the Supabase SQL editor. Migration
+014 backfills approved purchase-order requests without changing stock.
+Migration 015 adds the atomic, idempotent stock-adjustment executor and applies
+previously approved prepared adjustments once through the stock ledger. Approval
+of an adjustment is recorded with a signed `adjustment` movement; it is not a
+supplier order.
 
 ---
 
@@ -183,7 +190,7 @@ prepares what it may not. The console always says which of those happened.
 | `raise_followup` | A | Creates a task for a person to act on |
 | `assign_task` | B | Assigns a task, if the task is not already overdue |
 | `dispatch.status.update` | B | Moves a dispatch to its next status, under the same condition |
-| `adjust_stock` | C | Prepares a stock correction for approval; it does not change on-hand stock until an executor is wired |
+| `adjust_stock` | C | Prepares a stock correction; approval applies one signed, audited movement to the ledger |
 | `prepare_purchase_order` | C | Prepares an internal order; approval records it, and a human records delivery to add stock |
 
 The model cannot ask for anything else. A tool name it invents is refused.

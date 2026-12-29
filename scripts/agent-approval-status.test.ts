@@ -24,6 +24,11 @@ assert.match(
   "approving an agent purchase order must create its transactional order record",
 );
 assert.match(
+  approvalHandler,
+  /action\.action_key === "stock\.adjust"[\s\S]*?rpc\("approve_and_apply_stock_adjustment"/,
+  "an approved stock adjustment must atomically append its stock movement",
+);
+assert.match(
   receiptAction,
   /can\(actor\.role, "inventory\.manage"\)[\s\S]*?rpc\("receive_purchase_order"/,
   "only an inventory manager may call the atomic receipt function",
@@ -37,4 +42,4 @@ assert.match(
   "the agent must not treat the reorder level as an above-threshold target",
 );
 
-console.log("PASS approvals create purchase orders; only authorized receipts change stock");
+console.log("PASS purchase-order approvals create orders; stock approvals apply one authorized ledger adjustment");

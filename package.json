@@ -50,6 +50,7 @@
     "test:sw": "node scripts/sw-cache-strategy.test.ts",
     "db:agent-governance": "node scripts/apply-agent-governance.mjs",
     "db:purchase-orders": "node scripts/apply-agent-governance.mjs 014_purchase_orders.sql",
+    "db:stock-adjustments": "node scripts/apply-agent-governance.mjs 015_stock_adjustments.sql",
     "verify:agent-governance": "bash scripts/verify-agent-governance.sh"
   },
   "dependencies": {

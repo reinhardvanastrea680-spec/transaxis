@@ -122,6 +122,34 @@ echo
 echo "=== the purchase-order verification ==="
 run_sql "$HERE/verify-purchase-orders.sql"
 
+run_sql "$HERE/seed-stock-adjustment-backfill.sql"
+
+echo
+echo "=== the stock-adjustment migration ==="
+printf '  %-38s' "015_stock_adjustments.sql"
+if run_sql "$REPO/supabase/015_stock_adjustments.sql" >/dev/null 2>&1; then
+  echo "ok"
+else
+  echo "FAILED"
+  run_sql "$REPO/supabase/015_stock_adjustments.sql" 2>&1 | head -30 || true
+  exit 1
+fi
+
+echo
+echo "=== and it applies a second time (it must be idempotent) ==="
+printf '  %-38s' "015_stock_adjustments.sql, again"
+if run_sql "$REPO/supabase/015_stock_adjustments.sql" >/dev/null 2>&1; then
+  echo "ok"
+else
+  echo "FAILED"
+  run_sql "$REPO/supabase/015_stock_adjustments.sql" 2>&1 | head -30 || true
+  exit 1
+fi
+
+echo
+echo "=== the stock-adjustment verification ==="
+run_sql "$HERE/verify-stock-adjustments.sql"
+
 echo
 echo "=== the tables that are now there ==="
 docker exec "$NAME" psql -U postgres -d postgres -Atc \

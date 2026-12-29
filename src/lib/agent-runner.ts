@@ -150,7 +150,7 @@ const TOOLS: ToolSpec[] = [
     function: {
       name: "adjust_stock",
       description:
-        "Correct a stock balance that is wrong. This needs a person's approval — prepare it and it will be queued.",
+        "Correct an inventory balance to the quantity that is physically present. A person's approval applies one audited adjustment movement to the stock ledger; it does not create a supplier order.",
       parameters: {
         type: "object",
         properties: {
@@ -566,10 +566,10 @@ async function finish(
  * The actual work behind each tool.
  *
  * Only the tools the policy allows to run unattended reach this function.
- * A Level C action is handled by its approval workflow. Purchase-order
- * approval creates an internal order record; inventory changes only when a
- * person records the physical receipt. Other Level C actions remain prepared
- * until their own executor is implemented.
+ * A Level C action is handled by its approval workflow. An approved stock
+ * correction writes a signed movement to the ledger. Purchase-order approval
+ * creates an internal order; stock changes only when physical delivery is
+ * recorded. Other Level C actions remain prepared until their executor exists.
  */
 async function executeTool(
   tool: string,
