@@ -92,13 +92,40 @@ else
 fi
 
 echo
-echo "=== the verification ==="
+echo "=== the purchase-order migration ==="
+printf '  %-38s' "014_purchase_orders.sql"
+if run_sql "$REPO/supabase/014_purchase_orders.sql" >/dev/null 2>&1; then
+  echo "ok"
+else
+  echo "FAILED"
+  run_sql "$REPO/supabase/014_purchase_orders.sql" 2>&1 | head -30 || true
+  exit 1
+fi
+
+run_sql "$HERE/seed-purchase-order-backfill.sql"
+
+echo
+echo "=== and it applies a second time (it must be idempotent) ==="
+printf '  %-38s' "014_purchase_orders.sql, again"
+if run_sql "$REPO/supabase/014_purchase_orders.sql" >/dev/null 2>&1; then
+  echo "ok"
+else
+  echo "FAILED"
+  run_sql "$REPO/supabase/014_purchase_orders.sql" 2>&1 | head -30 || true
+  exit 1
+fi
+
+echo
+echo "=== the governance verification ==="
 run_sql "$HERE/verify-agent-governance.sql"
+echo
+echo "=== the purchase-order verification ==="
+run_sql "$HERE/verify-purchase-orders.sql"
 
 echo
 echo "=== the tables that are now there ==="
 docker exec "$NAME" psql -U postgres -d postgres -Atc \
-  "select table_name from information_schema.tables where table_schema='public' and table_name in ('agent_runs','agent_actions','approvals','tasks','task_evidence','notifications','automation_rules') order by 1;"
+  "select table_name from information_schema.tables where table_schema='public' and table_name in ('agent_runs','agent_actions','approvals','tasks','task_evidence','notifications','automation_rules','purchase_orders','purchase_order_receipts') order by 1;"
 
 echo
 echo "=== the container is removed ==="

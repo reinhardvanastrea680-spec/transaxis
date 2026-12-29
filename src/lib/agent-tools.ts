@@ -27,6 +27,7 @@
  */
 
 import { createClient } from "@/lib/supabase/server";
+import { revalidatePath } from "next/cache";
 import { supabaseUrl } from "@/lib/supabase/server-keys";
 import { createClient as createServiceClient, type SupabaseClient } from "@supabase/supabase-js";
 import { can, type Capability } from "./permissions";
@@ -345,6 +346,7 @@ export async function decideApproval(args: {
     .from("agent_actions")
     .select("id, action_key, payload")
     .eq("id", approval.action_id)
+    .eq("org_id", actor.orgId)
     .maybeSingle();
 
   if (!action) return { ok: false, reason: "The action behind that approval was not found." };
@@ -363,6 +365,29 @@ export async function decideApproval(args: {
   if (!permitted.ok) return { ok: false, reason: permitted.reason };
   if (level === "D") return { ok: false, reason: "That action is not permitted." };
 
+  if (args.approve && action.action_key === "purchase_order.prepare") {
+    const { data, error } = await service.rpc("approve_agent_purchase_order", {
+      p_approval_id: args.approvalId,
+      p_org_id: actor.orgId,
+      p_decided_by: actor.userId,
+      p_decision_note: args.note ?? null,
+    });
+    if (error) return { ok: false, reason: error.message };
+
+    const purchaseOrderId =
+      data && typeof data === "object" && "purchase_order_id" in data
+        ? String(data.purchase_order_id)
+        : null;
+    revalidatePath("/operations");
+    revalidatePath("/inventory");
+    return {
+      ok: true,
+      reason: purchaseOrderId
+        ? `Approved purchase order ${purchaseOrderId} recorded. Stock remains unchanged until delivery is received; Transaxis does not send the order to a supplier.`
+        : "The purchase order was approved and recorded. Stock remains unchanged until delivery is received; Transaxis does not send the order to a supplier.",
+    };
+  }
+
   const { error } = await service
     .from("approvals")
     .update({
@@ -379,18 +404,21 @@ export async function decideApproval(args: {
   await service
     .from("agent_actions")
     .update({
-      status: args.approve ? "executed" : "rejected",
-      executed_by: actor.userId,
-      executed_at: new Date().toISOString(),
+      // Approval is permission to proceed, not proof that an operation ran.
+      // No approval executor is wired here yet, so keep the action prepared
+      // and leave executed_by/executed_at unset.
+      status: args.approve ? "prepared" : "rejected",
       reason: args.approve
-        ? `Approved by ${actor.email ?? actor.userId}.`
+        ? `Approved by ${actor.email ?? actor.userId}; not executed because the business operation is not connected.`
         : `Rejected by ${actor.email ?? actor.userId}.`,
     })
     .eq("id", approval.action_id);
 
   return {
     ok: true,
-    reason: args.approve ? "The action was approved." : "The action was rejected.",
+    reason: args.approve
+      ? "Approval recorded. The requested business operation was not executed, so stock and supplier orders are unchanged."
+      : "The action was rejected.",
   };
 }
 

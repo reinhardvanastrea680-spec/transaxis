@@ -167,12 +167,15 @@ const TOOLS: ToolSpec[] = [
     function: {
       name: "prepare_purchase_order",
       description:
-        "Prepare a replenishment order for products that are running low. This needs a person's approval before it is sent to a supplier.",
+        "Prepare an internal replenishment order for products that are running low. A person must approve it; approval records an order but does not contact a supplier or increase on-hand stock. A person records the physical delivery to add stock.",
       parameters: {
         type: "object",
         properties: {
           productId: { type: "string", description: "The product to order." },
-          quantity: { type: "number", description: "How many to order." },
+          quantity: {
+            type: "number",
+            description: "Units to order, not a target on-hand balance. If the request says above reorder level without a target or agreed buffer, ask instead of guessing.",
+          },
           note: { type: "string", description: "Why this order is needed." },
         },
         required: ["productId", "quantity"],
@@ -285,7 +288,9 @@ function systemPrompt(snapshot: Awaited<ReturnType<typeof businessSnapshot>>): s
     "HOW YOU WORK",
     "- Look before you act. Read the stock, the dispatches or the tasks first when the answer depends on them.",
     "- Do the routine work yourself. Raise follow-ups, alerts and reports directly.",
-    "- For anything sensitive, prepare it and let a person approve. Call the tool, and the server decides whether it runs or is queued.",
+    "- For replenishment, the quantity is how many units to order, not the desired on-hand balance. If someone asks to go above the reorder level but gives no target or agreed buffer, ask for that target instead of guessing or ordering exactly up to the threshold.",
+    "- Sensitive actions require a person's approval; the server decides whether an operation runs, waits, or is refused.",
+    "- Approval creates an internal purchase-order record only. It does not contact a supplier and does not change on-hand stock; a person records the physical delivery.",
     "- If a tool is refused, do not try to work around it and do not call it again. Say plainly that it was refused and why.",
     "- Never invent an id, a quantity, a price or a person's name. Use the ids from the records.",
     "- Be brief. One short paragraph of what you did and what needs a person.",
@@ -561,9 +566,10 @@ async function finish(
  * The actual work behind each tool.
  *
  * Only the tools the policy allows to run unattended reach this function.
- * The ones that need approval are prepared by the caller and the execution
- * happens when a person approves — so the business effect of an approved
- * action is applied then, not now.
+ * A Level C action is handled by its approval workflow. Purchase-order
+ * approval creates an internal order record; inventory changes only when a
+ * person records the physical receipt. Other Level C actions remain prepared
+ * until their own executor is implemented.
  */
 async function executeTool(
   tool: string,
@@ -666,8 +672,9 @@ async function executeTool(
     }
 
     default: {
-      // The actions that need approval are prepared, not executed. When a
-      // person approves, the effect is applied by the approval handler.
+      // Any Level C operation reaching this fallback is only prepared. Its
+      // approval handler must implement a real effect before it can be called
+      // executed.
       return { prepared: true, tool };
     }
   }

@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 
 import { decideApproval } from "@/lib/agent-tools";
+import { receivePurchaseOrder } from "./actions";
 import { LEVEL_DESCRIPTIONS, LEVEL_LABELS, type AuthorityLevel } from "@/lib/agent-policy";
 import type { OperationsData } from "@/lib/operations-intelligence";
 
@@ -39,6 +40,9 @@ export function OperationsCentre({ data }: { data: OperationsData }) {
   const router = useRouter();
   const [working, setWorking] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [receiving, setReceiving] = useState<string | null>(null);
+  const [receiptQuantities, setReceiptQuantities] = useState<Record<string, string>>({});
+  const [receiptIds, setReceiptIds] = useState<Record<string, string>>({});
 
   async function decide(id: string, approve: boolean) {
     setWorking(id);
@@ -48,11 +52,49 @@ export function OperationsCentre({ data }: { data: OperationsData }) {
         window.alert(result.reason);
         return;
       }
+      window.alert(result.reason);
       startTransition(() => router.refresh());
     } catch {
       window.alert("The decision could not be recorded. Please try again.");
     } finally {
       setWorking(null);
+    }
+  }
+
+  async function receive(orderId: string) {
+    const order = data.purchaseOrders.find((entry) => entry.id === orderId);
+    const quantity = Number(receiptQuantities[orderId]);
+    const remaining = order ? order.quantityOrdered - order.quantityReceived : 0;
+    if (!order || !Number.isInteger(quantity) || quantity <= 0 || quantity > remaining) {
+      window.alert(`Enter a whole quantity between 1 and ${remaining}.`);
+      return;
+    }
+
+    const receiptId = receiptIds[orderId] ?? crypto.randomUUID();
+    setReceiptIds((current) => ({ ...current, [orderId]: receiptId }));
+    setReceiving(orderId);
+    try {
+      const result = await receivePurchaseOrder({
+        receiptId,
+        purchaseOrderId: orderId,
+        quantity,
+      });
+      if (!result.ok) {
+        window.alert(result.reason);
+        return;
+      }
+      window.alert(result.reason);
+      setReceiptQuantities((current) => ({ ...current, [orderId]: "" }));
+      setReceiptIds((current) => {
+        const next = { ...current };
+        delete next[orderId];
+        return next;
+      });
+      startTransition(() => router.refresh());
+    } catch {
+      window.alert("The receipt could not be recorded. Retry the same quantity to avoid duplicating stock.");
+    } finally {
+      setReceiving(null);
     }
   }
 
@@ -274,6 +316,9 @@ export function OperationsCentre({ data }: { data: OperationsData }) {
                           action.proposedAt,
                         ).toLocaleString("en-NG")}`}
                       </p>
+                      {action.reason && (
+                        <p className="mt-1 text-xs leading-5 text-ink-faint">{action.reason}</p>
+                      )}
                     </div>
                     <StatusPill status={action.status} />
                   </li>
@@ -283,6 +328,83 @@ export function OperationsCentre({ data }: { data: OperationsData }) {
           </div>
         </section>
       </div>
+
+      {/* --- Approved orders and physical receipt --- */}
+      <section className="mt-6 rounded-card border border-line bg-surface">
+        <div className="border-b border-line px-5 py-4">
+          <h2 className="font-semibold text-ink">Approved purchase orders</h2>
+          <p className="mt-1 text-xs leading-5 text-ink-muted">
+            Approval records the order; it does not contact a supplier or add stock. Record only goods
+            that have physically arrived. Each receipt posts one stock movement.
+          </p>
+        </div>
+
+        {!data.purchaseOrdersReady ? (
+          <p className="px-5 py-5 text-sm text-ink-muted">{data.purchaseOrdersNote}</p>
+        ) : data.purchaseOrders.length === 0 ? (
+          <p className="px-5 py-8 text-center text-sm text-ink-muted">
+            No approved purchase orders are waiting for delivery.
+          </p>
+        ) : (
+          <div className="divide-y divide-line">
+            {data.purchaseOrders.map((order) => {
+              const remaining = order.quantityOrdered - order.quantityReceived;
+              return (
+                <div key={order.id} className="flex flex-col gap-4 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-medium text-ink">{order.productName}</p>
+                      <StatusPill status={order.status} />
+                    </div>
+                    <p className="mt-1 text-xs text-ink-muted">
+                      {`Ordered ${order.quantityOrdered} ${order.unit} · received ${order.quantityReceived} · remaining ${remaining}`}
+                    </p>
+                    <p className="mt-1 text-xs text-ink-muted">
+                      {`On hand ${order.onHand} · reorder at ${order.reorderLevel} · projected after remaining delivery ${order.onHand + remaining}`}
+                    </p>
+                    {order.onHand + remaining <= order.reorderLevel && (
+                      <p className="mt-1 text-xs font-medium text-danger">
+                        This approved order reaches the reorder point at most; it does not put stock above it.
+                      </p>
+                    )}
+                    {order.note && <p className="mt-1 text-xs text-ink-faint">{order.note}</p>}
+                  </div>
+                  <div className="flex flex-wrap items-end gap-2">
+                    <label className="grid gap-1 text-xs text-ink-muted">
+                      Receive quantity ({order.unit})
+                      <input
+                        type="number"
+                        min={1}
+                        max={remaining}
+                        step={1}
+                        value={receiptQuantities[order.id] ?? ""}
+                        onChange={(event) => {
+                          setReceiptQuantities((current) => ({ ...current, [order.id]: event.target.value }));
+                          setReceiptIds((current) => {
+                            const next = { ...current };
+                            delete next[order.id];
+                            return next;
+                          });
+                        }}
+                        disabled={receiving === order.id || isPending}
+                        className="h-9 w-36 rounded-control border border-line bg-surface px-3 text-sm text-ink"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => void receive(order.id)}
+                      disabled={receiving === order.id || isPending || !receiptQuantities[order.id]}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-control bg-brand px-3.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+                    >
+                      {receiving === order.id ? "Recording…" : "Record receipt"}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {/* --- 3. The work in progress --- */}
       <section className="mt-6 rounded-card border border-line bg-surface">
@@ -437,6 +559,8 @@ function StatusPill({ status }: { status: string }) {
     awaiting_approval: { label: "Awaiting approval", tone: "bg-brand-soft text-brand" },
     proposed: { label: "Prepared", tone: "bg-brand-soft text-brand" },
     prepared: { label: "Prepared", tone: "bg-brand-soft text-brand" },
+    approved: { label: "Approved order", tone: "bg-brand-soft text-brand" },
+    partially_received: { label: "Partially received", tone: "bg-brand-soft text-brand" },
     blocked: { label: "Blocked", tone: "bg-danger/10 text-danger" },
     failed: { label: "Failed", tone: "bg-danger/10 text-danger" },
     rejected: { label: "Rejected", tone: "bg-danger/10 text-danger" },

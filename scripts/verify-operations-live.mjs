@@ -142,6 +142,9 @@ const markers = [
   ["NEXT.JS 404 PAGE", "This page could not be found"],
   ["operations page title", "Operations intelligence"],
   ["agent console", "Ask the operations agent"],
+  ["approved purchase-order section", "Approved purchase orders"],
+  ["purchase-order migration notice", "Purchase-order tracking is not installed yet"],
+  ["empty approved-order list", "No approved purchase orders are waiting for delivery."],
   ["forbidden message", "Not available to your account"],
   ["governance-missing note", "governance tables are not in the database yet"],
   ["server-not-configured note", "The server is not configured"],
@@ -149,6 +152,10 @@ const markers = [
 ];
 for (const [label, needle] of markers) {
   console.log(`  ${html.includes(needle) ? "HIT " : "    "} ${label}`);
+}
+const ordersOffset = html.indexOf("Approved purchase orders");
+if (ordersOffset >= 0) {
+  console.log("  purchase-order markup:", html.slice(ordersOffset, ordersOffset + 1_000).replace(/\s+/g, " "));
 }
 
 /** 5. The console fetches /api/agent — is that route deployed? */

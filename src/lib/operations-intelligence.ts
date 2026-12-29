@@ -54,6 +54,20 @@ export type TaskSummary = {
   createdAt: string;
 };
 
+export type PurchaseOrderSummary = {
+  id: string;
+  productId: string;
+  productName: string;
+  unit: string;
+  onHand: number;
+  reorderLevel: number;
+  quantityOrdered: number;
+  quantityReceived: number;
+  status: "approved" | "partially_received";
+  note: string | null;
+  createdAt: string;
+};
+
 export type OperationsData = {
   /** False when the governance tables are not in the database yet. */
   governanceReady: boolean;
@@ -69,6 +83,9 @@ export type OperationsData = {
   approvals: ApprovalSummary[];
   recentActions: AgentActionSummary[];
   tasks: TaskSummary[];
+  purchaseOrdersReady: boolean;
+  purchaseOrdersNote: string | null;
+  purchaseOrders: PurchaseOrderSummary[];
   /** What each agent has been doing, for the activity panel. */
   agentActivity: Array<{
     agent: string;
@@ -143,6 +160,9 @@ export async function getOperationsIntelligence(): Promise<OperationsResult> {
         approvals: [],
         recentActions: [],
         tasks: [],
+        purchaseOrdersReady: false,
+        purchaseOrdersNote: "The purchase-order workflow is not available until migration 014 is applied.",
+        purchaseOrders: [],
         agentActivity: [],
         policy: [],
       },
@@ -173,6 +193,9 @@ export async function getOperationsIntelligence(): Promise<OperationsResult> {
         approvals: [],
         recentActions: [],
         tasks: [],
+        purchaseOrdersReady: false,
+        purchaseOrdersNote: "The purchase-order workflow is not available until migration 014 is applied.",
+        purchaseOrders: [],
         agentActivity: [],
         policy: [],
       },
@@ -184,7 +207,7 @@ export async function getOperationsIntelligence(): Promise<OperationsResult> {
   dayStart.setHours(0, 0, 0, 0);
   const today = dayStart.toISOString();
 
-  const [actionsResult, approvalsResult, tasksResult, profilesResult, rulesResult] =
+  const [actionsResult, approvalsResult, tasksResult, profilesResult, rulesResult, purchaseOrdersResult] =
     await Promise.all([
       service
         .from("agent_actions")
@@ -209,6 +232,13 @@ export async function getOperationsIntelligence(): Promise<OperationsResult> {
         .limit(100),
       service.from("profiles").select("id, full_name, role").eq("org_id", orgId),
       service.from("automation_rules").select("action_key, authority_level").eq("org_id", orgId),
+      service
+        .from("purchase_orders")
+        .select("id, product_id, quantity_ordered, quantity_received, status, note, created_at")
+        .eq("org_id", orgId)
+        .in("status", ["approved", "partially_received"])
+        .order("created_at", { ascending: true })
+        .limit(100),
     ]);
 
   const actions = actionsResult.data ?? [];
@@ -216,6 +246,40 @@ export async function getOperationsIntelligence(): Promise<OperationsResult> {
   const tasks = tasksResult.data ?? [];
   const profiles = profilesResult.data ?? [];
   const rules = rulesResult.data ?? [];
+  const purchaseOrderRows = purchaseOrdersResult.data ?? [];
+  const purchaseOrdersReady = !purchaseOrdersResult.error;
+  const purchaseOrdersNote = purchaseOrdersReady
+    ? null
+    : "Purchase-order tracking is not installed yet. Apply supabase/014_purchase_orders.sql before using approved orders.";
+  const productIds = [...new Set(purchaseOrderRows.map((order) => order.product_id as string))];
+  const [{ data: orderProducts }, { data: stockBalances }] = productIds.length
+    ? await Promise.all([
+        service.from("products").select("id, name, unit, reorder_level").eq("org_id", orgId).in("id", productIds),
+        service.from("product_stock").select("product_id, quantity_on_hand").eq("org_id", orgId).in("product_id", productIds),
+      ])
+    : [
+        { data: [] as Array<{ id: string; name: string; unit: string; reorder_level: number }> },
+        { data: [] as Array<{ product_id: string; quantity_on_hand: number }> },
+      ];
+  const orderProductById = new Map((orderProducts ?? []).map((product) => [product.id, product]));
+  const stockByProductId = new Map((stockBalances ?? []).map((stock) => [stock.product_id, stock.quantity_on_hand]));
+  const purchaseOrders: PurchaseOrderSummary[] = purchaseOrderRows.flatMap((order) => {
+    const product = orderProductById.get(order.product_id as string);
+    if (!product) return [];
+    return [{
+      id: order.id as string,
+      productId: order.product_id as string,
+      productName: product.name,
+      unit: product.unit,
+      onHand: stockByProductId.get(product.id) ?? 0,
+      reorderLevel: product.reorder_level,
+      quantityOrdered: order.quantity_ordered as number,
+      quantityReceived: order.quantity_received as number,
+      status: order.status as PurchaseOrderSummary["status"],
+      note: (order.note as string | null) ?? null,
+      createdAt: order.created_at as string,
+    }];
+  });
 
   const nameById = new Map(
     profiles.map((profile) => [
@@ -347,6 +411,9 @@ export async function getOperationsIntelligence(): Promise<OperationsResult> {
       approvals: approvalsSummary,
       recentActions,
       tasks: tasksSummary,
+      purchaseOrdersReady,
+      purchaseOrdersNote,
+      purchaseOrders,
       agentActivity: [...byAgent.values()].sort((a, b) => b.total - a.total),
       policy,
     },

@@ -99,8 +99,8 @@ Everything in the hybrid model reduces to one question asked of every action:
 
 ## 3. The data model
 
-Six tables, all tenant-scoped, all with RLS. The shape follows the existing
-`org_id = current_org_id()` pattern.
+Seven agent-governance tables and two purchase-order tables, all tenant-scoped
+with RLS. The shape follows the existing `org_id = current_org_id()` pattern.
 
 | Table | What it holds |
 |---|---|
@@ -111,6 +111,8 @@ Six tables, all tenant-scoped, all with RLS. The shape follows the existing
 | `task_evidence` | The proof a task was actually done |
 | `notifications` | What the agent told someone |
 | `automation_rules` | A business's own answer to "may the AI do this without asking?", per organisation |
+| `purchase_orders` | Internally approved replenishment orders, linked to the agent action |
+| `purchase_order_receipts` | Physical deliveries, each linked to exactly one stock movement |
 
 ### Three invariants, enforced in the database
 
@@ -130,14 +132,18 @@ times out and retries does not create a second delivery.
 
 ### Applying the migration
 
+Apply the purchase-order workflow after governance is already live:
+
 ```bash
-SUPABASE_ACCESS_TOKEN=sbp_... npm run db:agent-governance
+SUPABASE_ACCESS_TOKEN=sbp_... npm run db:purchase-orders
 ```
 
-or paste `supabase/agent_governance.sql` into the Supabase SQL editor. The
-file is idempotent. The Operations Centre detects whether the tables are
-present and says so plainly rather than showing empty panels that look like a
-quiet day.
+or paste `supabase/014_purchase_orders.sql` into the Supabase SQL editor. The
+migration backfills existing approved `purchase_order.prepare` actions as
+approved orders but deliberately does not add stock. Approval creates an
+internal order record; Transaxis does not send it to a supplier. A warehouse
+manager records physical deliveries in `/operations`, and each receipt writes
+an idempotent `in` movement to the stock ledger.
 
 ---
 
@@ -177,8 +183,8 @@ prepares what it may not. The console always says which of those happened.
 | `raise_followup` | A | Creates a task for a person to act on |
 | `assign_task` | B | Assigns a task, if the task is not already overdue |
 | `dispatch.status.update` | B | Moves a dispatch to its next status, under the same condition |
-| `adjust_stock` | C | Prepares a stock correction for approval |
-| `prepare_purchase_order` | C | Prepares a replenishment order for approval |
+| `adjust_stock` | C | Prepares a stock correction for approval; it does not change on-hand stock until an executor is wired |
+| `prepare_purchase_order` | C | Prepares an internal order; approval records it, and a human records delivery to add stock |
 
 The model cannot ask for anything else. A tool name it invents is refused.
 
